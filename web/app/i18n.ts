@@ -1,6 +1,7 @@
 export type Language = 'ja' | 'en';
 
 const ja = {
+  appName: 'Pix2QR',
   tagline: '写真を、ひとつの QR に。',
   createTab: 'つくる',
   readTab: 'よむ',
@@ -9,8 +10,8 @@ const ja = {
   japanese: '日本語',
   english: 'English',
   printWidth: '印刷幅',
-  print384: '384 ドット',
-  print576: '576 ドット',
+  print384: '384 ドット（T02）',
+  print576: '576 ドット（M02S）',
   advanced: '隠し設定',
   strategy: '自動調整の優先設定',
   quality: '画質優先',
@@ -44,8 +45,10 @@ const ja = {
   save: 'PNG を保存',
   share: '共有',
   copy: 'コピー',
+  print: '印刷',
   reset: 'はじめから',
   saveFailed: 'PNG を作れませんでした。',
+  printFailed: '印刷を開けませんでした。',
   copied: 'QR の PNG をコピーしました。',
   copyUnavailable: 'このブラウザでは画像をコピーできません。「PNG を保存」をお使いください。',
   copyFailed: '画像をコピーできませんでした。「PNG を保存」をお使いください。',
@@ -73,9 +76,28 @@ const ja = {
   rescueTitle: '救出 QR',
   rescueNoLevel: '元の誤り訂正レベルが不明のため、救出 QR を作れませんでした。',
   rescueFailed: '救出 QR を作れませんでした。',
+  guideLink: '使い方',
+  guideTitle: 'Pix2QR の使い方',
+  backToApp: 'アプリに戻る',
+  guideCreate: '「つくる」で写真を選ぶか、カメラで撮影します。写真の貼り付けやドロップも使えます。生成した QR を印刷、PNG 保存、共有できます。QR に入った写真は結果の下に表示されます。',
+  guideRead: '「よむ」で QR の画像を選ぶか貼り付けるか、カメラに QR をかざします。取り出した写真は AVIF で保存できます。救出 QR は印刷、PNG 保存、共有ができます。',
+  guidePrintTitle: '印刷サイズの目安',
+  guidePrint: '設定の「印刷幅」でプリンタを選び、結果の「印刷」を押します。印刷ダイアログでは倍率を 100%（実際のサイズ）にし、ヘッダーとフッターをオフにしてください。以下の幅は左右の余白を含みます。',
+  guideM02s: 'M02S（300 dpi、576 ドット）では約 48.8 mm。最大サイズの QR でも 1 モジュールあたり 3 ドットを確保します。',
+  guideT02: 'T02（203 dpi、384 ドット）では約 48.0 mm。最大サイズの QR でも 1 モジュールあたり 2 ドットを確保します。',
+  guidePrivacyTitle: 'プライバシー',
+  guidePrivacy: '写真の変換と読取は端末内で完結し、写真はアップロードされません。Pix2QR がブラウザに永続化する利用者データは設定のみです。オフライン用のキャッシュにはアプリを動かすための静的ファイルが入ります。',
+  guideLibraryTitle: 'JS ライブラリ',
+  guideLibrary: '版付き URL を ES モジュールから import します。例の photo は、向き補正済みで長辺 384 px 以下の RGBA（data、width、height）です。',
+  guideLibraryExample: "import { createPhotoQr, extractImage, inspect }\n  from '{url}';\n\nconst { payload, qr } = await createPhotoQr(photo);\nconst avif = await extractImage(payload);\nconst info = await inspect(payload);",
+  apiReference: 'API リファレンス',
+  thirdPartyNotices: 'サードパーティライセンス',
+  copyright: '© 2026 Tane Channel Technology',
+  qrTrademark: 'QR コードは株式会社デンソーウェーブの登録商標です',
 };
 
 const en: typeof ja = {
+  appName: 'Pix2QR',
   tagline: 'One photo, one QR code.',
   createTab: 'Create',
   readTab: 'Read',
@@ -84,8 +106,8 @@ const en: typeof ja = {
   japanese: '日本語',
   english: 'English',
   printWidth: 'Print width',
-  print384: '384 dots',
-  print576: '576 dots',
+  print384: '384 dots (T02)',
+  print576: '576 dots (M02S)',
   advanced: 'Advanced settings',
   strategy: 'Automatic adjustment',
   quality: 'Prioritize quality',
@@ -119,8 +141,10 @@ const en: typeof ja = {
   save: 'Save PNG',
   share: 'Share',
   copy: 'Copy',
+  print: 'Print',
   reset: 'Start over',
   saveFailed: 'Could not create the PNG.',
+  printFailed: 'Could not open the print dialog.',
   copied: 'Copied the QR code as a PNG.',
   copyUnavailable: 'Image copying is unavailable in this browser. Use Save PNG instead.',
   copyFailed: 'Could not copy the image. Use Save PNG instead.',
@@ -148,13 +172,32 @@ const en: typeof ja = {
   rescueTitle: 'Recovered QR code',
   rescueNoLevel: 'Could not recover the QR code because its original error correction level is unknown.',
   rescueFailed: 'Could not recover the QR code.',
+  guideLink: 'How to use Pix2QR',
+  guideTitle: 'How to use Pix2QR',
+  backToApp: 'Back to the app',
+  guideCreate: 'In Create, choose a photo or take one with the camera. You can also paste or drop a photo. Print, save, or share the resulting QR code. The photo embedded in the QR code appears below it.',
+  guideRead: 'In Read, choose or paste a QR image, or hold a QR code up to the camera. You can save the extracted photo as AVIF and print, save, or share the recovered QR code.',
+  guidePrintTitle: 'Print sizes',
+  guidePrint: 'Choose a printer under Print width in Settings, then select Print on the result. Set the print scale to 100% (actual size) and turn off headers and footers in the browser print dialog. The widths below include the white margins.',
+  guideM02s: 'M02S (300 dpi, 576 dots) prints about 48.8 mm wide, with at least 3 dots per module even for the largest QR code.',
+  guideT02: 'T02 (203 dpi, 384 dots) prints about 48.0 mm wide, with at least 2 dots per module even for the largest QR code.',
+  guidePrivacyTitle: 'Privacy',
+  guidePrivacy: 'Pix2QR creates and reads QR codes on your device. Your photos are never uploaded. Settings are the only user data Pix2QR keeps in your browser. The offline cache holds the static files needed to run the app.',
+  guideLibraryTitle: 'JavaScript library',
+  guideLibrary: 'Import the ES module from a versioned URL. In this example, photo contains orientation-corrected RGBA pixels (data, width, height), with a longest edge of 384 px or less.',
+  guideLibraryExample: ja.guideLibraryExample,
+  apiReference: 'API reference',
+  thirdPartyNotices: 'Third-party licenses',
+  copyright: ja.copyright,
+  qrTrademark: 'QR Code is a registered trademark of DENSO WAVE INCORPORATED.',
 };
 
+export const messages = { ja, en };
 export type Message = keyof typeof ja;
 export type MessageValues = Record<string, string | number>;
 
 export function translate(lang: Language, message: Message, values: MessageValues = {}): string {
-  return (lang === 'ja' ? ja : en)[message].replace(/\{(\w+)\}/g,
+  return messages[lang][message].replace(/\{(\w+)\}/g,
     (placeholder, key: string) => String(values[key] ?? placeholder));
 }
 

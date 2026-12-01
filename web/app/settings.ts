@@ -11,7 +11,7 @@ export interface Settings extends Required<EncodeOptions> {
 
 const STORAGE_KEY = 'pix2qr-settings';
 
-function loadSettings(): Settings {
+export function loadSettings(): Settings {
   let saved: Partial<Settings> = {};
   try {
     const value: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');

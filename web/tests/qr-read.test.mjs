@@ -1,5 +1,6 @@
 // Run npm run build before npm run test:read. FFmpeg decodes the fixture as in the encoder spike.
 import assert from 'node:assert/strict';
+import { resolveObjectURL } from 'node:buffer';
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -49,7 +50,8 @@ if (isMainThread) {
   };
 
   const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  const lib = await import(`../.library/lib/v${version}/index.js`);
+  const libDir = new URL(`../dist/lib/v${version}/`, import.meta.url);
+  const lib = await import(new URL('index.js', libDir));
   const { CoreError, PxStatus } = lib;
   // Voice2QR v2 with one 1200 bps (6 byte) Codec2 frame.
   const voiceOnly = Uint8Array.of(0x51, 0x56, 2, 1, 10, 0, 0xb0, 4, 1, 0, 1, 2, 3, 4, 5, 6);
@@ -59,6 +61,37 @@ if (isMainThread) {
     [voiceOnly, PxStatus.NoImageSection],
     [Uint8Array.of(0x51, 0x56, 2, 3, 2, 0, 3), PxStatus.Malformed],
   ];
+
+  test('a separate library origin uses a module worker wrapper and releases it on abort', async () => {
+    const originalLocation = Object.getOwnPropertyDescriptor(globalThis, 'location');
+    const originalWorker = globalThis.Worker;
+    Object.defineProperty(globalThis, 'location', {
+      configurable: true, value: { origin: 'https://app.example.test' },
+    });
+    let entry;
+    let terminated = false;
+    globalThis.Worker = class {
+      constructor(url, options) {
+        entry = url;
+        assert.equal(options.type, 'module');
+      }
+      terminate() { terminated = true; }
+    };
+    const controller = new AbortController();
+    try {
+      lib.createQrReader(controller.signal);
+      assert.match(entry, /^blob:/);
+      const source = await resolveObjectURL(entry).text();
+      assert.equal(source, `import ${JSON.stringify(new URL('read-worker.js', libDir).href)};`);
+    } finally {
+      controller.abort();
+      globalThis.Worker = originalWorker;
+      if (originalLocation) Object.defineProperty(globalThis, 'location', originalLocation);
+      else delete globalThis.location;
+    }
+    assert.ok(terminated);
+    assert.equal(resolveObjectURL(entry), undefined);
+  });
 
   test('the core bridge validates QV framing and preserves section order', async () => {
     assert.deepEqual(await lib.inspect(voiceOnly),

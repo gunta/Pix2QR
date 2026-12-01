@@ -14,6 +14,28 @@ export type { PhotoQr } from './worker-protocol.js';
 
 let readCore: ReturnType<typeof loadCore> | undefined;
 
+function startWorker(script: URL) {
+  // A browser requires the worker entry URL to share the page's origin.
+  // The wrapper lets its module graph load from a CORS-enabled library host.
+  const pageOrigin = globalThis.location?.origin;
+  const wrapper = pageOrigin && pageOrigin !== script.origin
+    ? URL.createObjectURL(new Blob([`import ${JSON.stringify(script.href)};`], { type: 'text/javascript' }))
+    : undefined;
+  try {
+    const worker = new Worker(wrapper ?? script, { type: 'module' });
+    return {
+      worker,
+      terminate() {
+        worker.terminate();
+        if (wrapper) URL.revokeObjectURL(wrapper);
+      },
+    };
+  } catch (error) {
+    if (wrapper) URL.revokeObjectURL(wrapper);
+    throw error;
+  }
+}
+
 function getReadCore() {
   readCore ??= loadCore().catch(error => {
     readCore = undefined;
@@ -42,7 +64,7 @@ export async function extractImage(payload: Uint8Array, signal?: AbortSignal): P
  */
 export function createQrReader(signal: AbortSignal) {
   signal.throwIfAborted();
-  const worker = new Worker(new URL('./read-worker.js', import.meta.url), { type: 'module' });
+  const { worker, terminate } = startWorker(new URL('./read-worker.js', import.meta.url));
   let workerError: Error | undefined;
   let pending: {
     resolve(result: QrReadResult | null): void;
@@ -56,11 +78,11 @@ export function createQrReader(signal: AbortSignal) {
   };
   const failWorker = (error: Error) => {
     workerError = error;
-    worker.terminate();
+    terminate();
     rejectPending(error);
   };
   signal.addEventListener('abort', () => {
-    worker.terminate();
+    terminate();
     rejectPending(signal.reason);
   }, { once: true });
   worker.onmessage = ({ data }: MessageEvent<QrReadReply>) => {
@@ -107,12 +129,12 @@ export async function createPhotoQr(
   const pixels = new Uint8Array(photo.data);
   const request: EncodeRequest = { photo: { data: pixels, width: photo.width, height: photo.height },
     options: encodeOptions };
-  const worker = new Worker(new URL('./encode-worker.js', import.meta.url), { type: 'module' });
+  const { worker, terminate } = startWorker(new URL('./encode-worker.js', import.meta.url));
 
   return new Promise((resolve, reject) => {
     const cleanup = () => {
       signal?.removeEventListener('abort', abort);
-      worker.terminate();
+      terminate();
     };
     const abort = () => {
       cleanup();

@@ -1,11 +1,9 @@
 import type { QrMatrix } from '../lib/index.js';
+import { qrDotLayout } from './print.js';
 import type { PrintWidth } from './settings.js';
 
 export function drawQr(canvas: HTMLCanvasElement, matrix: QrMatrix, width: PrintWidth): void {
-  const quietZone = 4;
-  const total = matrix.size + quietZone * 2;
-  const dots = Math.floor(width / total);
-  const offset = Math.floor((width - total * dots) / 2) + quietZone * dots;
+  const { dots, offset } = qrDotLayout(matrix.size, width);
 
   canvas.width = width;
   canvas.height = width;

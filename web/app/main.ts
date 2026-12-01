@@ -2,6 +2,7 @@ import type { FittedPhoto, PhotoPixels, PhotoQr, QrMatrix } from '../lib/index.j
 import { byId } from './dom.js';
 import { type Message, translate, translatePage } from './i18n.js';
 import { connectPhotoImport, readPhoto } from './photo-import.js';
+import { connectPrint } from './print.js';
 import { connectQrImport } from './qr-import.js';
 import { downloadPng, drawQr, nextPngName, toPng } from './qr-output.js';
 import { connectSettings } from './settings.js';
@@ -35,10 +36,12 @@ const canvas = byId<HTMLCanvasElement>('qr');
 const save = byId<HTMLButtonElement>('save');
 const share = byId<HTMLButtonElement>('share');
 const copy = byId<HTMLButtonElement>('copy');
+const print = byId<HTMLButtonElement>('print');
 const status = byId('status');
 const progressStatus = byId('progress-status');
 const outputStatus = byId('output-status');
 const viewer = connectViewer('avif-preview', 'preview-error');
+const printQr = connectPrint();
 
 let screen: Screen = 'create';
 let message: Message | null = null;
@@ -56,7 +59,7 @@ let settings = connectSettings(updated => {
     void reader.renderPng();
   }
 });
-const reader = connectQrImport(() => library, () => screen === 'read', () => settings);
+const reader = connectQrImport(() => library, () => screen === 'read', () => settings, printQr);
 localize();
 
 function showStatus(next: Message | null) {
@@ -105,9 +108,11 @@ async function renderPng() {
   const width = settings.printWidth;
   current.png = undefined;
   enableExports(false);
+  print.disabled = true;
 
   try {
     drawQr(canvas, current.qr, width);
+    print.disabled = false;
     const png = await toPng(canvas);
     if (result !== current || width !== settings.printWidth) return;
     current.png = png;
@@ -127,6 +132,7 @@ function reset() {
   canvas.width = 0;
   canvas.height = 0;
   enableExports(false);
+  print.disabled = true;
   progress.hidden = true;
   resultCard.hidden = true;
   importCard.hidden = false;
@@ -230,6 +236,15 @@ save.addEventListener('click', () => {
   if (result?.png) downloadPng(result.png);
 });
 
+print.addEventListener('click', () => {
+  if (!result) return;
+  try {
+    printQr(canvas, settings.printWidth);
+  } catch {
+    showStatus('printFailed');
+  }
+});
+
 share.addEventListener('click', async () => {
   const current = result;
   if (!current?.png) return;
@@ -285,3 +300,8 @@ async function start() {
 }
 
 void start();
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  void navigator.serviceWorker.register(new URL('./sw.js', document.baseURI))
+    .catch(error => console.warn(error));
+}

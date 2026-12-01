@@ -83,6 +83,11 @@ button, select, summary, input {
 
 button, summary, select { cursor: pointer; }
 
+a {
+  color: var(--berry);
+  text-underline-offset: 0.16em;
+}
+
 button {
   min-height: 2.7rem;
   padding: 0.46rem 0.88rem;
@@ -365,6 +370,59 @@ summary {
   height: 1.15rem;
   margin: 0;
   accent-color: var(--berry);
+}
+
+.site-footer {
+  margin-top: 1rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+.actions > button, .settings select { max-width: 100%; }
+
+.guide h1 {
+  font-size: clamp(2rem, 1.65rem + 1.65vw, 2.85rem);
+  overflow-wrap: anywhere;
+}
+
+.guide-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+  margin-block-end: 0.85rem;
+}
+
+.guide-nav select {
+  min-height: 2.45rem;
+  padding: 0.25rem 0.54rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.64rem;
+  background: var(--white);
+}
+
+.guide section + section { margin-top: 1.4rem; }
+.guide h2 { margin-bottom: 0.35rem; }
+.guide ul { margin-block: 0.5rem 0; padding-inline-start: 1.3rem; }
+.guide pre {
+  overflow-x: auto;
+  margin-block: 0.7rem;
+  padding: 0.65rem;
+  border-radius: 0.65rem;
+  background: var(--lilac);
+  font-size: 0.85em;
+}
+
+#print-area { display: none; }
+
+@page qr { margin: 0; }
+
+@media print {
+  html:has(body.app), body.app { min-height: 0; background: #fff; }
+  body.app > .shell { display: none; }
+  #print-area:not([hidden]) { display: block; page: qr; }
+  #print-qr { display: block; height: auto; image-rendering: pixelated; }
 }
 
 @media (prefers-reduced-motion: reduce) {

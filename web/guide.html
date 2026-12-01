@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#faf2ff">
+    <link rel="icon" href="./icon-192.png" type="image/png">
+    <title data-i18n="guideTitle"></title>
+    <script type="module" src="./app/guide.ts"></script>
+  </head>
+  <body>
+    <div class="shell guide">
+      <header class="masthead">
+        <h1 data-i18n="guideTitle"></h1>
+      </header>
+      <nav class="guide-nav">
+        <a href="./" data-i18n="backToApp"></a>
+        <select id="guide-language" data-i18n-label="language">
+          <option value="ja" data-i18n="japanese"></option>
+          <option value="en" data-i18n="english"></option>
+        </select>
+      </nav>
+      <main class="card">
+        <section>
+          <h2 data-i18n="createTab"></h2>
+          <p data-i18n="guideCreate"></p>
+        </section>
+        <section>
+          <h2 data-i18n="readTab"></h2>
+          <p data-i18n="guideRead"></p>
+        </section>
+        <section>
+          <h2 data-i18n="guidePrintTitle"></h2>
+          <p data-i18n="guidePrint"></p>
+          <ul>
+            <li data-i18n="guideM02s"></li>
+            <li data-i18n="guideT02"></li>
+          </ul>
+        </section>
+        <section>
+          <h2 data-i18n="guidePrivacyTitle"></h2>
+          <p data-i18n="guidePrivacy"></p>
+        </section>
+        <section>
+          <h2 data-i18n="guideLibraryTitle"></h2>
+          <p data-i18n="guideLibrary"></p>
+          <pre tabindex="0"><code id="library-example"></code></pre>
+          <ul>
+            <li><a href="https://github.com/tanep3/Pix2QR/blob/main/docs/api.md" data-i18n="apiReference"></a></li>
+            <li><a id="library-notices" data-i18n="thirdPartyNotices"></a></li>
+          </ul>
+        </section>
+      </main>
+      <footer class="site-footer">
+        <p data-i18n="copyright"></p>
+        <p data-i18n="qrTrademark"></p>
+      </footer>
+    </div>
+  </body>
+</html>

@@ -3,7 +3,7 @@ import { byId } from './dom.js';
 import { translate, type Message } from './i18n.js';
 import { clipboardImage, readPhoto } from './photo-import.js';
 import { downloadFile, downloadPng, drawQr, nextOutputName, nextPngName, toPng } from './qr-output.js';
-import type { Settings } from './settings.js';
+import type { PrintWidth, Settings } from './settings.js';
 import { connectViewer } from './viewer.js';
 
 type Library = typeof import('../lib/index.js');
@@ -18,6 +18,7 @@ export function connectQrImport(
   getLibrary: () => Library | undefined,
   isActive: () => boolean,
   getSettings: () => Settings,
+  printQr: (canvas: HTMLCanvasElement, width: PrintWidth) => void,
 ) {
   const inputCard = byId('read-input');
   const controls = byId<HTMLFieldSetElement>('read-controls');
@@ -33,6 +34,7 @@ export function connectQrImport(
   const canvas = byId<HTMLCanvasElement>('rescue-canvas');
   const saveQr = byId<HTMLButtonElement>('save-rescue');
   const shareQr = byId<HTMLButtonElement>('share-rescue');
+  const print = byId<HTMLButtonElement>('print-rescue');
   const status = byId('read-status');
   const resultStatus = byId('read-result-status');
   const viewer = connectViewer('read-preview', 'read-preview-error');
@@ -73,6 +75,7 @@ export function connectQrImport(
     viewer.clear();
     canvas.width = 0;
     canvas.height = 0;
+    print.disabled = true;
     resultCard.hidden = true;
     inputCard.hidden = false;
     report(getLibrary() ? null : message);
@@ -91,8 +94,10 @@ export function connectQrImport(
     current.png = undefined;
     saveQr.disabled = true;
     shareQr.disabled = true;
+    print.disabled = true;
     try {
       drawQr(canvas, current.qr, width);
+      print.disabled = false;
       const png = await toPng(canvas);
       if (result !== current || width !== getSettings().printWidth) return;
       current.png = png;
@@ -257,6 +262,14 @@ export function connectQrImport(
   });
   saveQr.addEventListener('click', () => {
     if (result?.png) downloadPng(result.png);
+  });
+  print.addEventListener('click', () => {
+    if (!result?.qr) return;
+    try {
+      printQr(canvas, getSettings().printWidth);
+    } catch {
+      report('printFailed');
+    }
   });
   shareQr.addEventListener('click', async () => {
     const current = result;
