@@ -1,0 +1,10 @@
+[package]
+name = "pix2qr-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Pix2QR shared core: QV format I/O for encoded images"
+
+[lib]
+name = "pix2qr_core"
+crate-type = ["rlib", "cdylib", "staticlib"]
