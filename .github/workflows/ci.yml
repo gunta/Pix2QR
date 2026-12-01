@@ -1,0 +1,40 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '20'
+
+      - name: Install FFmpeg for the QR read test fixture
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Test the Rust core
+        working-directory: core
+        run: cargo test --locked
+
+      - name: Test and build the web app
+        working-directory: web
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run test:read
+          npm run build

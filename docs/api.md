@@ -1,4 +1,4 @@
-# Pix2QR JS API v0.1.0
+# Pix2QR JS API v1.0.0
 
 ## 写真ファイルを QR に変換する
 
@@ -7,7 +7,7 @@
 ```js
 import {
   INITIAL_EDGE, createPhotoQr, extractImage, inspect,
-} from 'https://tanep3.github.io/Pix2QR/lib/v0.1.0/index.js';
+} from 'https://tanep3.github.io/Pix2QR/lib/v1.0.0/index.js';
 
 export async function convertPhoto(file, signal) {
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
@@ -82,7 +82,7 @@ WASM ファイルの読込や初期化に失敗した場合は、通信や WebAs
 
 ```js
 import { createQrReader, extractImage, payloadToQr }
-  from 'https://tanep3.github.io/Pix2QR/lib/v0.1.0/index.js';
+  from 'https://tanep3.github.io/Pix2QR/lib/v1.0.0/index.js';
 
 export async function readPhotoQr(imageData) {
   const controller = new AbortController();
@@ -107,7 +107,7 @@ export async function readPhotoQr(imageData) {
 
 ## 配布ファイル
 
-`web/dist/lib/v0.1.0/` に `index.js`、`index.d.ts` と関連型定義、生成・読取の Worker、コアと AVIF エンコーダの `pix2qr_core.wasm` と `avif_enc.wasm`、QR 読取用の `zxing_reader.wasm`、`THIRD_PARTY_NOTICES` が揃います。自前で配信する場合は、このディレクトリをまとめて配置してください。別オリジンから読み込む場合は、配信元でモジュールと WASM の CORS を許可してください。利用側が CSP を設けている場合は、配信元からのスクリプト・WASM の取得と、Worker の起動に使う `blob:` を許可する必要があります。
+`web/dist/lib/v1.0.0/` に `index.js`、`index.d.ts` と関連型定義、生成・読取の Worker、コアと AVIF エンコーダの `pix2qr_core.wasm` と `avif_enc.wasm`、QR 読取用の `zxing_reader.wasm`、`THIRD_PARTY_NOTICES` が揃います。自前で配信する場合は、このディレクトリをまとめて配置してください。別オリジンから読み込む場合は、配信元でモジュールと WASM の CORS を許可してください。利用側が CSP を設けている場合は、配信元からのスクリプト・WASM の取得と、Worker の起動に使う `blob:` を許可する必要があります。
 
 © 2026 Tane Channel Technology
 

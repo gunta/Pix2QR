@@ -1,6 +1,6 @@
 {
   "name": "pix2qr",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -10,6 +10,7 @@
     "build:wasm": "RUSTFLAGS='-C link-arg=--allow-undefined' cargo build --locked --manifest-path ../core/Cargo.toml --target wasm32-unknown-unknown --release --target-dir .core-target",
     "build": "vite build",
     "test": "node tests/finish.test.mjs",
+    "pretest:read": "npm run build",
     "test:read": "node tests/qr-read.test.mjs",
     "preview": "vite preview"
   },

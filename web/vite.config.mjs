@@ -10,7 +10,7 @@ const { version } = JSON.parse(readFileSync(new URL('./package.json', import.met
 const libraryDir = `lib/v${version}`;
 
 export default defineConfig(({ isPreview }) => ({
-  base: './',
+  base: '/Pix2QR/',
   publicDir: '.library',
   define: { __LIB_VERSION__: JSON.stringify(version) },
   build: {

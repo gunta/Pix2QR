@@ -15,9 +15,11 @@ npm run build
 npm run preview
 ```
 
-`npm run dev` で開発サーバーを起動できます。生成ライブラリのソースを編集したときは開発サーバーを再起動します。
+`npm run dev` で開発サーバーを起動できます。開発・プレビューともに、Vite が表示する `/Pix2QR/` の URL を開きます。生成ライブラリのソースを編集したときは開発サーバーを再起動します。
 
-`vite build` は `npm run build:wasm` を呼び、`RUSTFLAGS="-C link-arg=--allow-undefined"` を付けてコアをリンクします。Vite はアプリと別に生成したライブラリを `dist/lib/v0.1.0/` に配置します。アプリはそこから ES モジュールを相対 URL で読み込みます。ライブラリの Worker は同居する単一スレッド版 `avif_enc.wasm` を初期化してから `pix2qr_core.wasm` に接続します。
+`vite build` は `npm run build:wasm` を呼び、`RUSTFLAGS="-C link-arg=--allow-undefined"` を付けてコアをリンクします。Vite はアプリと別に生成したライブラリを `dist/lib/v<version>/` に配置します。版番号は `package.json` の `version` を使います。アプリはそこから ES モジュールを相対 URL で読み込みます。ライブラリの Worker は同居する単一スレッド版 `avif_enc.wasm` を初期化してから `pix2qr_core.wasm` に接続します。
+
+`npm run test:read` は配布用ビルドを生成してから読取テストを実行します。写真フィクスチャのデコードに FFmpeg が必要です。
 
 ## 生成と保存
 

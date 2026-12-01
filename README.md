@@ -42,10 +42,12 @@ Pix2QR は [Voice2QR](https://github.com/tanep3/Voice2QR) と同じ技術の
 - **Sound2QR** — 音・音楽
 - **Media2QR** — 全部入りの統合アプリ
 
-## 開発状況
+## GitHub Pages へのリリース
 
-名称と構想の公開です。Voice2QR で確立した QV フォーマットと実装を
-基盤に、開発を進めていきます。
+1. 開発中の版は `0.x` とし、初回公開は `1.0.0` とします。版を更新する際は `web/` で `npm version <version> --no-git-tag-version` を実行し、`package.json` と `package-lock.json` をそろえます。[JS API リファレンス](docs/api.md) の版と URL も更新します。
+2. 変更を `main` に取り込み、CI の成功を確認します。初回は Tane がリポジトリの **Settings → Pages → Source** で **GitHub Actions** を選びます。
+3. Tane がそのコミットに `v<version>` タグ（初回は `v1.0.0`）を付けて push します。Pages ワークフローはタグと `package.json` の一致を確認し、`web/dist` をデプロイします。
+4. [公開 URL](https://tanep3.github.io/Pix2QR/) を開き、[M02S 実機確認手順](docs/verify-print-read.md) に沿って確認します。
 
 ---
 

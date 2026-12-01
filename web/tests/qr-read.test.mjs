@@ -1,4 +1,4 @@
-// Run npm run build before npm run test:read. FFmpeg decodes the fixture as in the encoder spike.
+// npm run test:read builds the distribution first. FFmpeg decodes the encoder spike fixture.
 import assert from 'node:assert/strict';
 import { resolveObjectURL } from 'node:buffer';
 import { execFile } from 'node:child_process';
