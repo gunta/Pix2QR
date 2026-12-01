@@ -40,7 +40,7 @@ typedef struct {
     uint8_t strategy;          /* 0 = quality first, 1 = resolution first. */
     uint8_t color_mode;        /* 0 = color, 1 = grayscale. */
     uint8_t ec_level;          /* 0 = L, 1 = M, 2 = Q, 3 = H. */
-    uint32_t initial_max_edge; /* Initial longest edge in pixels (default 384). */
+    uint32_t initial_max_edge; /* Positive longest-edge limit in pixels (default 384). */
 } PxEncodeOptions;
 
 typedef struct {
@@ -55,9 +55,11 @@ typedef struct {
  * Returns zero for an unknown correction level. */
 size_t px_payload_capacity(uint8_t ec_level);
 
-/* Stub. Returns PX_ERR_ENCODER and leaves outputs untouched.
- * The signature reserves tightly packed RGBA input, a caller-supplied
- * payload buffer with capacity in *out_len, and encoding result metadata. */
+/* Fit tightly packed RGBA (width * height * 4 bytes) into a QV IMAGE payload.
+ * rgba, options, out_len and result are required. Pass capacity in *out_len
+ * or pass NULL for out to query the required length. Both PX_OK and
+ * PX_ERR_BUFFER_TOO_SMALL set *out_len and *result. A short buffer is left
+ * untouched. */
 PxStatus px_encode_photo(const uint8_t *rgba, uint32_t width, uint32_t height,
                          const PxEncodeOptions *options, uint8_t *out,
                          size_t *out_len, PxEncodeResult *result);
@@ -77,6 +79,16 @@ PxStatus px_parse_payload(const uint8_t *data, size_t len, PxInfo *info);
  * The format byte is returned as stored (3 = AVIF). */
 PxStatus px_extract_image(const uint8_t *data, size_t len, uint8_t *out,
                           size_t *out_len, uint8_t *format);
+
+/* Supplied by the encoder binding. Input is tightly packed RGBA, converted
+ * to gray RGB when grayscale is 1. quality ranges from 0 to 100.
+ * On entry *out_len is the available capacity. Return PX_OK and set *out_len
+ * to the nonzero encoded length after writing the image. If the image exceeds
+ * capacity, leave out untouched, set *out_len to the required length, and
+ * return PX_ERR_BUFFER_TOO_SMALL. Other failures return PX_ERR_ENCODER. */
+int avifenc_encode(const uint8_t *rgba, uint32_t width, uint32_t height,
+                   uint8_t quality, uint8_t grayscale, uint8_t *out,
+                   size_t *out_len);
 
 #ifdef __cplusplus
 }

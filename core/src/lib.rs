@@ -1,9 +1,11 @@
 //! Pix2QR shared core.
 //!
 //! - [`qv`] reads and writes QV payloads.
+//! - The fit layer searches for an encoding within the QR byte budget.
 //! - [`ffi`] exposes the C ABI declared in `core/include/px.h`.
 
 pub mod ffi;
+mod fit;
 pub mod qv;
 
 /// Errors returned by the core. The C ABI maps these onto [`ffi::PxStatus`].
