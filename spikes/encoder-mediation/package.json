@@ -1,0 +1,11 @@
+{
+  "name": "pix2qr-encoder-mediation",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bench": "node bench.mjs"
+  },
+  "dependencies": {
+    "@jsquash/avif": "2.1.1"
+  }
+}
