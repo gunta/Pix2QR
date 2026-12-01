@@ -1,0 +1,65 @@
+import type { EcLevel, EncodeOptions } from '../lib/index.js';
+import { byId } from './dom.js';
+import type { Language } from './i18n.js';
+
+export type PrintWidth = 384 | 576;
+
+export interface Settings extends Required<EncodeOptions> {
+  language: Language;
+  printWidth: PrintWidth;
+}
+
+const STORAGE_KEY = 'pix2qr-settings';
+
+function loadSettings(): Settings {
+  let saved: Partial<Settings> = {};
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
+    if (value && typeof value === 'object') saved = value;
+  } catch {
+    // Storage may be unavailable, or contain an older or malformed value.
+  }
+
+  const { language, printWidth, strategy, grayscale, ecLevel } = saved;
+  const preferred = navigator.languages.find(locale => /^(ja|en)(-|$)/i.test(locale));
+  return {
+    language: language === 'ja' || language === 'en' ? language
+      : /^en\b/i.test(preferred ?? '') ? 'en' : 'ja',
+    printWidth: printWidth === 384 ? 384 : 576,
+    strategy: strategy === 'resolution' ? 'resolution' : 'quality',
+    grayscale: grayscale === true,
+    ecLevel: ecLevel === 'L' || ecLevel === 'Q' || ecLevel === 'H' ? ecLevel : 'M',
+  };
+}
+
+export function connectSettings(onChange: (settings: Settings) => void): Settings {
+  const settings = loadSettings();
+  const language = byId<HTMLSelectElement>('language');
+  const printWidth = byId<HTMLSelectElement>('print-width');
+  const strategy = byId<HTMLSelectElement>('strategy');
+  const grayscale = byId<HTMLInputElement>('grayscale');
+  const ecLevel = byId<HTMLSelectElement>('ec-level');
+
+  language.value = settings.language;
+  printWidth.value = String(settings.printWidth);
+  strategy.value = settings.strategy;
+  grayscale.checked = settings.grayscale;
+  ecLevel.value = settings.ecLevel;
+
+  byId('settings').addEventListener('change', () => {
+    const updated: Settings = {
+      language: language.value as Language,
+      printWidth: Number(printWidth.value) as PrintWidth,
+      strategy: strategy.value as Settings['strategy'],
+      grayscale: grayscale.checked,
+      ecLevel: ecLevel.value as EcLevel,
+    };
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+    } catch {
+      // Keep the current session usable when settings cannot be persisted.
+    }
+    onChange(updated);
+  });
+  return settings;
+}

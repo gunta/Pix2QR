@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#faf2ff">
+    <title>Pix2QR</title>
+    <script type="module" src="./app/main.ts"></script>
+  </head>
+  <body>
+    <div class="shell">
+      <header class="masthead">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">♥</span>
+          <h1>Pix2QR</h1>
+        </div>
+        <p data-i18n="tagline"></p>
+      </header>
+
+      <div class="tab-bar" role="tablist" aria-label="Pix2QR">
+        <button type="button" id="create-tab" role="tab" aria-selected="true" aria-controls="create-screen">
+          <span aria-hidden="true">✦</span> <span data-i18n="createTab"></span>
+        </button>
+        <button type="button" id="read-tab" role="tab" aria-selected="false" aria-controls="read-screen" tabindex="-1">
+          <span aria-hidden="true">◇</span> <span data-i18n="readTab"></span>
+        </button>
+      </div>
+
+      <main>
+        <section id="create-screen" role="tabpanel" aria-labelledby="create-tab">
+          <div id="drop-zone" class="card import-card">
+            <div class="photo-icon" aria-hidden="true"><span class="photo-card">♥</span></div>
+            <h2 data-i18n="importTitle"></h2>
+            <p class="muted" data-i18n="importHint"></p>
+            <fieldset id="import-controls" disabled>
+              <input type="file" id="file-input" accept="image/*" hidden>
+              <div class="actions import-actions">
+                <button type="button" class="primary" id="select-file" data-i18n="selectFile"></button>
+                <button type="button" id="open-camera" data-i18n="openCamera"></button>
+                <button type="button" id="paste-photo" data-i18n="pastePhoto"></button>
+              </div>
+              <div id="camera-panel" class="camera-panel" hidden>
+                <video id="camera-preview" playsinline muted data-i18n-label="cameraPreview"></video>
+                <div class="actions">
+                  <button type="button" class="primary" id="take-photo" data-i18n="takePhoto" disabled></button>
+                  <button type="button" id="close-camera" data-i18n="closeCamera"></button>
+                </div>
+              </div>
+            </fieldset>
+            <p id="status" class="status" role="status"></p>
+          </div>
+
+          <div id="progress" class="card progress-card" hidden>
+            <div class="loading-heart" aria-hidden="true">♥</div>
+            <p id="progress-status" class="status" role="status"></p>
+            <button type="button" id="cancel-encode" data-i18n="reset"></button>
+          </div>
+
+          <section id="result" class="card result-card" aria-labelledby="result-title" hidden>
+            <h2 id="result-title" data-i18n="resultTitle" tabindex="-1"></h2>
+            <canvas id="qr" width="0" height="0" role="img" data-i18n-label="qrLabel"></canvas>
+            <div class="actions">
+              <button type="button" class="primary" id="save" data-i18n="save" disabled></button>
+              <button type="button" id="share" data-i18n="share" disabled></button>
+              <button type="button" id="copy" data-i18n="copy" disabled></button>
+            </div>
+            <p id="output-status" class="status" role="status"></p>
+            <div class="fit">
+              <div class="fit-heading">
+                <label for="capacity" data-i18n="capacity"></label>
+                <span id="byte-count"></span>
+              </div>
+              <meter id="capacity" min="0" max="1" value="0"></meter>
+              <p id="fit-details"></p>
+              <p id="quality-adjusted" data-i18n="qualityAdjusted" hidden></p>
+              <p id="resolution-adjusted" data-i18n="resolutionAdjusted" hidden></p>
+              <p id="grayscale-applied" data-i18n="grayscaleApplied" hidden></p>
+            </div>
+            <div class="preview">
+              <h3 data-i18n="previewTitle"></h3>
+              <img id="avif-preview" data-i18n-alt="previewAlt" hidden>
+              <p id="preview-error" role="status" data-i18n="previewFailed" hidden></p>
+            </div>
+            <button type="button" class="reset" id="reset" data-i18n="reset"></button>
+          </section>
+        </section>
+
+        <section id="read-screen" class="card placeholder" role="tabpanel" aria-labelledby="read-tab" hidden>
+          <h2 data-i18n="readTitle"></h2>
+          <p data-i18n="readPlaceholder"></p>
+        </section>
+      </main>
+
+      <details id="settings" class="card settings">
+        <summary><span data-i18n="settings"></span></summary>
+        <div class="settings-fields">
+          <label for="language" data-i18n="language"></label>
+          <select id="language">
+            <option value="ja" data-i18n="japanese"></option>
+            <option value="en" data-i18n="english"></option>
+          </select>
+          <div id="create-settings">
+            <label for="print-width" data-i18n="printWidth"></label>
+            <select id="print-width">
+              <option value="384" data-i18n="print384"></option>
+              <option value="576" data-i18n="print576"></option>
+            </select>
+            <details class="advanced">
+              <summary><span data-i18n="advanced"></span></summary>
+              <label for="strategy" data-i18n="strategy"></label>
+              <select id="strategy">
+                <option value="quality" data-i18n="quality"></option>
+                <option value="resolution" data-i18n="resolution"></option>
+              </select>
+              <label class="check"><input type="checkbox" id="grayscale"><span data-i18n="grayscale"></span></label>
+              <label for="ec-level" data-i18n="ecLevel"></label>
+              <select id="ec-level">
+                <option value="L" data-i18n="ecL"></option>
+                <option value="M" data-i18n="ecM"></option>
+                <option value="Q" data-i18n="ecQ"></option>
+                <option value="H" data-i18n="ecH"></option>
+              </select>
+            </details>
+          </div>
+        </div>
+      </details>
+    </div>
+  </body>
+</html>
