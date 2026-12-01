@@ -49,6 +49,10 @@ Pix2QR は [Voice2QR](https://github.com/tanep3/Voice2QR) と同じ技術の
 3. Tane がそのコミットに `v<version>` タグ（初回は `v1.0.0`）を付けて push します。Pages ワークフローはタグと `package.json` の一致を確認し、`web/dist` をデプロイします。
 4. [公開 URL](https://tanep3.github.io/Pix2QR/) を開き、[M02S 実機確認手順](docs/verify-print-read.md) に沿って確認します。
 
+## ライセンス
+
+MIT License（`LICENSE` ファイル参照）
+
 ---
 
 QR コードは株式会社デンソーウェーブの登録商標です。
