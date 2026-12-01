@@ -1,8 +1,8 @@
 import { byId } from './dom.js';
 
-export function connectViewer() {
-  const image = byId<HTMLImageElement>('avif-preview');
-  const error = byId('preview-error');
+export function connectViewer(imageId: string, errorId: string) {
+  const image = byId<HTMLImageElement>(imageId);
+  const error = byId(errorId);
   let url: string | undefined;
 
   image.addEventListener('error', () => {
@@ -19,9 +19,9 @@ export function connectViewer() {
     url = undefined;
   };
   return {
-    show(avif: Uint8Array<ArrayBuffer>) {
+    show(avif: Blob | Uint8Array<ArrayBuffer>) {
       clear();
-      url = URL.createObjectURL(new Blob([avif], { type: 'image/avif' }));
+      url = URL.createObjectURL(avif instanceof Blob ? avif : new Blob([avif], { type: 'image/avif' }));
       image.src = url;
       image.hidden = false;
     },

@@ -22,7 +22,7 @@ export async function buildLibrary(version) {
     'node_modules/typescript/bin/tsc', '-p', 'tsconfig.lib.json', '--outDir', outdir,
   ]);
   await build({
-    entryPoints: ['lib/index.ts', 'lib/encode-worker.ts'],
+    entryPoints: ['lib/index.ts', 'lib/encode-worker.ts', 'lib/read-worker.ts'],
     bundle: true,
     format: 'esm',
     platform: 'browser',
@@ -34,6 +34,8 @@ export async function buildLibrary(version) {
     copyFile('.core-target/wasm32-unknown-unknown/release/pix2qr_core.wasm',
       `${outdir}/pix2qr_core.wasm`),
     copyFile('node_modules/@jsquash/avif/codec/enc/avif_enc.wasm', `${outdir}/avif_enc.wasm`),
+    copyFile(new URL(import.meta.resolve('zxing-wasm/reader/zxing_reader.wasm')),
+      `${outdir}/zxing_reader.wasm`),
     copyFile('THIRD_PARTY_NOTICES', `${outdir}/THIRD_PARTY_NOTICES`),
   ]);
 }

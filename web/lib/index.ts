@@ -1,13 +1,92 @@
-import { PxStatus, type EncodeOptions } from './bridge.js';
+import { loadCore, PxStatus, type EncodeOptions, type PayloadInfo } from './bridge.js';
 import { validatePhoto, type PhotoPixels } from './image-adapter.js';
+import type { QrPixels, QrReadReply, QrReadResult } from './qr-read.js';
 import type { EncodeReply, EncodeRequest, PhotoQr } from './worker-protocol.js';
 
 export { INITIAL_EDGE } from './image-adapter.js';
 export { payloadToQr } from './qr-generate.js';
-export type { FittedPhoto, EncodeOptions } from './bridge.js';
+export { CoreError, PxStatus } from './bridge.js';
+export type { FittedPhoto, EncodeOptions, PayloadInfo } from './bridge.js';
 export type { PhotoPixels } from './image-adapter.js';
 export type { EcLevel, QrMatrix } from './qr-generate.js';
+export type { QrPixels, QrReadResult } from './qr-read.js';
 export type { PhotoQr } from './worker-protocol.js';
+
+let readCore: ReturnType<typeof loadCore> | undefined;
+
+function getReadCore() {
+  readCore ??= loadCore().catch(error => {
+    readCore = undefined;
+    throw error;
+  });
+  return readCore;
+}
+
+/** Validate the QV framing and report its version and sections in wire order. */
+export async function inspect(payload: Uint8Array): Promise<PayloadInfo> {
+  return (await getReadCore()).inspect(payload);
+}
+
+/** Validate the QV payload and return the AVIF bytes from its first IMAGE section. */
+export async function extractImage(payload: Uint8Array, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
+  signal?.throwIfAborted();
+  const core = await getReadCore();
+  signal?.throwIfAborted();
+  return core.extractImage(payload);
+}
+
+/**
+ * Start a QR reader session. Pass one tightly packed RGBA frame at a time.
+ * Each call transfers ownership of its pixel buffer to the worker.
+ * Abort the signal to stop the reader and release its decoder memory.
+ */
+export function createQrReader(signal: AbortSignal) {
+  signal.throwIfAborted();
+  const worker = new Worker(new URL('./read-worker.js', import.meta.url), { type: 'module' });
+  let workerError: Error | undefined;
+  let pending: {
+    resolve(result: QrReadResult | null): void;
+    reject(reason: unknown): void;
+  } | undefined;
+
+  const rejectPending = (reason: unknown) => {
+    const current = pending;
+    pending = undefined;
+    current?.reject(reason);
+  };
+  const failWorker = (error: Error) => {
+    workerError = error;
+    worker.terminate();
+    rejectPending(error);
+  };
+  signal.addEventListener('abort', () => {
+    worker.terminate();
+    rejectPending(signal.reason);
+  }, { once: true });
+  worker.onmessage = ({ data }: MessageEvent<QrReadReply>) => {
+    if (!data.ok) {
+      rejectPending(new Error(data.message));
+      return;
+    }
+    const current = pending;
+    pending = undefined;
+    current?.resolve(data.result);
+  };
+  worker.onerror = event => failWorker(new Error(event.message || 'Reader worker failed'));
+  worker.onmessageerror = () => failWorker(new Error('Reader worker response could not be read'));
+
+  return ({ data, width, height }: QrPixels): Promise<QrReadResult | null> => new Promise((resolve, reject) => {
+    signal.throwIfAborted();
+    if (workerError) throw workerError;
+    if (pending) throw new Error('A QR frame is already being decoded');
+    pending = { resolve, reject };
+    try {
+      worker.postMessage({ data, width, height }, [data.buffer]);
+    } catch (error) {
+      rejectPending(error);
+    }
+  });
+}
 
 export class PhotoQrError extends Error {
   constructor(readonly code: 'TooLarge' | 'EncodeFailed', message: string) {

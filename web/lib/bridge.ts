@@ -1,6 +1,7 @@
 import type { EncodeAvif } from './avif-encoder.js';
 import { INITIAL_EDGE, type PhotoPixels, validatePhoto } from './image-adapter.js';
 import type { EcLevel } from './qr-generate.js';
+import { loadWasm } from './wasm-bytes.js';
 
 export enum PxStatus {
   Ok = 0,
@@ -38,6 +39,11 @@ export interface EncodedPhoto {
   avif: Uint8Array<ArrayBuffer>;
 }
 
+export interface PayloadInfo {
+  version: number;
+  sections: Array<{ type: number; length: number }>;
+}
+
 export class CoreError extends Error {
   constructor(readonly status: PxStatus, operation: string, options?: ErrorOptions) {
     super(`${operation} failed (status ${status})`, options);
@@ -50,6 +56,7 @@ interface CoreExports extends WebAssembly.Exports {
   px_payload_capacity(ecLevel: number): number;
   px_encode_photo(rgba: number, width: number, height: number, options: number,
     payload: number, outLen: number, result: number): PxStatus;
+  px_parse_payload(payload: number, length: number, info: number): PxStatus;
   px_extract_image(payload: number, length: number, out: number,
     outLen: number, format: number): PxStatus;
 }
@@ -59,17 +66,18 @@ const AVIF_FORMAT = 3;
 const INITIAL_QUALITY = 85; // First rung in the core's fit ladder.
 const WASM_PAGE_BYTES = 64 * 1024;
 const RGBA_BYTES = INITIAL_EDGE * INITIAL_EDGE * 4;
+const INFO_BYTES = 12; // PxInfo in wasm32: u8 + padding, size_t, pointer.
+const SECTION_BYTES = 8; // PxSectionInfo in wasm32: u8 + padding, size_t.
 
-export async function loadCore(encode: EncodeAvif) {
-  const response = await fetch(new URL('./pix2qr_core.wasm', import.meta.url));
-  if (!response.ok) throw new Error(`Core WASM HTTP ${response.status}`);
-
+export async function loadCore(encode?: EncodeAvif) {
+  const wasm = await loadWasm(new URL('./pix2qr_core.wasm', import.meta.url));
   let memory: WebAssembly.Memory;
   let encoderError: unknown;
-  const { instance } = await WebAssembly.instantiate(await response.arrayBuffer(), {
+  const { instance } = await WebAssembly.instantiate(wasm, {
     env: {
       avifenc_encode(rgba: number, width: number, height: number, quality: number,
         grayscale: number, out: number, outLen: number): PxStatus {
+        if (!encode) return PxStatus.Encoder;
         try {
           const view = new DataView(memory.buffer);
           const capacity = view.getUint32(outLen, true);
@@ -94,8 +102,9 @@ export async function loadCore(encode: EncodeAvif) {
   // Reserve host-owned pages before calls that allocate, as in the unit 3
   // spike. The Rust allocator uses its linker heap and pages it grows itself.
   // wasm32 struct sizes from px.h: options 8, size_t 4, result 20, format 1.
-  const pages = Math.ceil((RGBA_BYTES + 8 + 4 + 20 + 1 + 2 * maxCapacity) / WASM_PAGE_BYTES);
-  const rgba = memory.grow(pages) * WASM_PAGE_BYTES;
+  const encodePages = encode
+    ? Math.ceil((RGBA_BYTES + 8 + 4 + 20 + 1 + 2 * maxCapacity) / WASM_PAGE_BYTES) : 0;
+  const rgba = encodePages ? memory.grow(encodePages) * WASM_PAGE_BYTES : 0;
   const options = rgba + RGBA_BYTES;
   const outLen = options + 8;
   const result = outLen + 4;
@@ -103,10 +112,89 @@ export async function loadCore(encode: EncodeAvif) {
   const payload = format + 1;
   const image = payload + maxCapacity;
 
+  let readBase = 0;
+  let readCapacity = 0;
+  function reserveReadBytes(length: number): number {
+    if (length > readCapacity) {
+      const pages = Math.ceil(length / WASM_PAGE_BYTES);
+      readBase = memory.grow(pages) * WASM_PAGE_BYTES;
+      readCapacity = pages * WASM_PAGE_BYTES;
+    }
+    return readBase;
+  }
+
   return {
+    inspect(bytes: Uint8Array): PayloadInfo {
+      const length = bytes.byteLength;
+      const query = reserveReadBytes(INFO_BYTES + length);
+      let sectionCount: number;
+      try {
+        const data = query + INFO_BYTES;
+        new Uint8Array(memory.buffer, data, length).set(bytes);
+        new DataView(memory.buffer).setUint32(query + 8, 0, true);
+        const status = core.px_parse_payload(data, length, query);
+        if (status !== PxStatus.Ok && status !== PxStatus.BufferTooSmall) {
+          throw new CoreError(status, 'px_parse_payload');
+        }
+        const view = new DataView(memory.buffer);
+        if (status === PxStatus.Ok) return { version: view.getUint8(query), sections: [] };
+        sectionCount = view.getUint32(query + 4, true);
+      } finally {
+        new Uint8Array(memory.buffer, query, INFO_BYTES + length).fill(0);
+      }
+
+      const dataOffset = INFO_BYTES + sectionCount * SECTION_BYTES;
+      const info = reserveReadBytes(dataOffset + length);
+      const sections = info + INFO_BYTES;
+      const data = info + dataOffset;
+      try {
+        new Uint8Array(memory.buffer, data, length).set(bytes);
+        let view = new DataView(memory.buffer);
+        view.setUint32(info + 4, sectionCount, true);
+        view.setUint32(info + 8, sections, true);
+        const status = core.px_parse_payload(data, length, info);
+        if (status !== PxStatus.Ok) throw new CoreError(status, 'px_parse_payload');
+        view = new DataView(memory.buffer);
+        return {
+          version: view.getUint8(info),
+          sections: Array.from({ length: sectionCount }, (_, index) => {
+            const entry = sections + index * SECTION_BYTES;
+            return { type: view.getUint8(entry), length: view.getUint32(entry + 4, true) };
+          }),
+        };
+      } finally {
+        new Uint8Array(memory.buffer, info, dataOffset + length).fill(0);
+      }
+    },
+
+    extractImage(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+      const length = bytes.byteLength;
+      // The extracted image is a slice of the payload, so it fits in length bytes.
+      const scratchBytes = 5 + 2 * length;
+      const size = reserveReadBytes(scratchBytes);
+      const imageFormat = size + 4;
+      const data = imageFormat + 1;
+      const output = data + length;
+      try {
+        new Uint8Array(memory.buffer, data, length).set(bytes);
+        new DataView(memory.buffer).setUint32(size, length, true);
+        const status = core.px_extract_image(data, length, output, size, imageFormat);
+        if (status !== PxStatus.Ok) throw new CoreError(status, 'px_extract_image');
+        const view = new DataView(memory.buffer);
+        const imageLength = view.getUint32(size, true);
+        if (view.getUint8(imageFormat) !== AVIF_FORMAT || imageLength < 1 || imageLength > length) {
+          throw new CoreError(PxStatus.Malformed, 'px_extract_image');
+        }
+        return new Uint8Array(memory.buffer, output, imageLength).slice();
+      } finally {
+        new Uint8Array(memory.buffer, size, scratchBytes).fill(0);
+      }
+    },
+
     encodePhoto(photo: PhotoPixels, {
       strategy = 'quality', grayscale = false, ecLevel = 'M',
     }: EncodeOptions = {}): EncodedPhoto {
+      if (!encode) throw new CoreError(PxStatus.Encoder, 'px_encode_photo');
       validatePhoto(photo);
       const ec = EC_LEVEL[ecLevel];
       const capacity = core.px_payload_capacity(ec);

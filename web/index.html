@@ -58,7 +58,8 @@
 
           <section id="result" class="card result-card" aria-labelledby="result-title" hidden>
             <h2 id="result-title" data-i18n="resultTitle" tabindex="-1"></h2>
-            <canvas id="qr" width="0" height="0" role="img" data-i18n-label="qrLabel"></canvas>
+            <canvas id="qr" class="qr-image" width="0" height="0" role="img"
+              data-i18n-label="qrLabel"></canvas>
             <div class="actions">
               <button type="button" class="primary" id="save" data-i18n="save" disabled></button>
               <button type="button" id="share" data-i18n="share" disabled></button>
@@ -85,9 +86,43 @@
           </section>
         </section>
 
-        <section id="read-screen" class="card placeholder" role="tabpanel" aria-labelledby="read-tab" hidden>
-          <h2 data-i18n="readTitle"></h2>
-          <p data-i18n="readPlaceholder"></p>
+        <section id="read-screen" role="tabpanel" aria-labelledby="read-tab" hidden>
+          <div id="read-input" class="card import-card">
+            <h2 data-i18n="readTitle"></h2>
+            <fieldset id="read-controls" disabled>
+              <input type="file" id="qr-file-input" accept="image/*" hidden>
+              <div class="actions import-actions">
+                <button type="button" class="primary" id="select-qr" data-i18n="selectQr"></button>
+                <button type="button" id="start-qr-camera" data-i18n="openCamera"></button>
+              </div>
+              <div id="paste-qr" class="paste-box" role="textbox" inputmode="none"
+                data-i18n-label="pasteQr"></div>
+              <div id="qr-camera-panel" class="camera-panel" hidden>
+                <video id="qr-camera-preview" playsinline muted data-i18n-label="cameraPreview"></video>
+                <button type="button" id="stop-qr-camera" data-i18n="closeCamera"></button>
+              </div>
+            </fieldset>
+            <p id="read-status" class="status" role="status"></p>
+          </div>
+          <section id="read-result" class="card result-card" aria-labelledby="read-result-title" hidden>
+            <h2 id="read-result-title" data-i18n="readResultTitle" tabindex="-1"></h2>
+            <div class="preview read-photo">
+              <img id="read-preview" data-i18n-alt="previewAlt" hidden>
+              <p id="read-preview-error" role="status" data-i18n="readPreviewFailed" hidden></p>
+              <button type="button" class="primary" id="save-photo" data-i18n="savePhoto"></button>
+            </div>
+            <section id="rescue-qr" class="rescue" aria-labelledby="rescue-title">
+              <h3 id="rescue-title" data-i18n="rescueTitle"></h3>
+              <canvas id="rescue-canvas" class="qr-image" width="0" height="0" role="img"
+                data-i18n-label="rescueTitle"></canvas>
+              <div class="actions">
+                <button type="button" id="save-rescue" data-i18n="save" disabled></button>
+                <button type="button" id="share-rescue" data-i18n="share" disabled></button>
+              </div>
+            </section>
+            <p id="read-result-status" class="status" role="status"></p>
+            <button type="button" class="reset" id="reset-read" data-i18n="reset"></button>
+          </section>
         </section>
       </main>
 
@@ -99,12 +134,12 @@
             <option value="ja" data-i18n="japanese"></option>
             <option value="en" data-i18n="english"></option>
           </select>
+          <label for="print-width" data-i18n="printWidth"></label>
+          <select id="print-width">
+            <option value="384" data-i18n="print384"></option>
+            <option value="576" data-i18n="print576"></option>
+          </select>
           <div id="create-settings">
-            <label for="print-width" data-i18n="printWidth"></label>
-            <select id="print-width">
-              <option value="384" data-i18n="print384"></option>
-              <option value="576" data-i18n="print576"></option>
-            </select>
             <details class="advanced">
               <summary><span data-i18n="advanced"></span></summary>
               <label for="strategy" data-i18n="strategy"></label>

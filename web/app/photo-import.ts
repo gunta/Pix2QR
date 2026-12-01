@@ -4,7 +4,7 @@ import type { Message } from './i18n.js';
 
 function resize(
   source: CanvasImageSource, width: number, height: number, maxEdge: number,
-): PhotoPixels {
+): ImageData {
   if (width < 1 || height < 1) throw new Error('Empty image');
   const scale = Math.min(1, maxEdge / Math.max(width, height));
   const canvas = document.createElement('canvas');
@@ -13,12 +13,16 @@ function resize(
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Canvas is unavailable');
   context.imageSmoothingQuality = 'high';
-  context.drawImage(source, 0, 0, canvas.width, canvas.height);
-  return { data: context.getImageData(0, 0, canvas.width, canvas.height).data,
-    width: canvas.width, height: canvas.height };
+  try {
+    context.drawImage(source, 0, 0, canvas.width, canvas.height);
+    return context.getImageData(0, 0, canvas.width, canvas.height);
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
 }
 
-export async function readPhoto(blob: Blob, maxEdge: number, signal: AbortSignal): Promise<PhotoPixels> {
+export async function readPhoto(blob: Blob, maxEdge: number, signal: AbortSignal): Promise<ImageData> {
   const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
   try {
     signal.throwIfAborted();
@@ -26,6 +30,12 @@ export async function readPhoto(blob: Blob, maxEdge: number, signal: AbortSignal
   } finally {
     bitmap.close();
   }
+}
+
+export function clipboardImage(data: DataTransfer | null): File | undefined {
+  return Array.from(data?.items ?? [])
+    .find(item => item.kind === 'file' && item.type.startsWith('image/'))?.getAsFile() ??
+    Array.from(data?.files ?? []).find(file => file.type.startsWith('image/'));
 }
 
 export function connectPhotoImport(
@@ -89,10 +99,7 @@ export function connectPhotoImport(
 
   document.addEventListener('paste', event => {
     if (!isActive()) return;
-    const candidates = Array.from(event.clipboardData?.items ?? []);
-    const image = candidates.find(item => item.kind === 'file' && item.type.startsWith('image/'))
-      ?.getAsFile() ?? Array.from(event.clipboardData?.files ?? [])
-        .find(file => file.type.startsWith('image/'));
+    const image = clipboardImage(event.clipboardData);
     if (!image) return;
     event.preventDefault();
     submit(image);

@@ -2,6 +2,7 @@ import type { FittedPhoto, PhotoPixels, PhotoQr, QrMatrix } from '../lib/index.j
 import { byId } from './dom.js';
 import { type Message, translate, translatePage } from './i18n.js';
 import { connectPhotoImport, readPhoto } from './photo-import.js';
+import { connectQrImport } from './qr-import.js';
 import { downloadPng, drawQr, nextPngName, toPng } from './qr-output.js';
 import { connectSettings } from './settings.js';
 import { connectViewer } from './viewer.js';
@@ -37,7 +38,7 @@ const copy = byId<HTMLButtonElement>('copy');
 const status = byId('status');
 const progressStatus = byId('progress-status');
 const outputStatus = byId('output-status');
-const viewer = connectViewer();
+const viewer = connectViewer('avif-preview', 'preview-error');
 
 let screen: Screen = 'create';
 let message: Message | null = null;
@@ -50,8 +51,12 @@ let settings = connectSettings(updated => {
   const widthChanged = updated.printWidth !== settings.printWidth;
   settings = updated;
   localize();
-  if (widthChanged) void renderPng();
+  if (widthChanged) {
+    void renderPng();
+    void reader.renderPng();
+  }
 });
+const reader = connectQrImport(() => library, () => screen === 'read', () => settings);
 localize();
 
 function showStatus(next: Message | null) {
@@ -67,6 +72,7 @@ function showStatus(next: Message | null) {
 function localize() {
   const { language } = settings;
   translatePage(language);
+  reader.localize();
   showStatus(message);
   if (!result) return;
 
@@ -130,6 +136,7 @@ function reset() {
 function openScreen(next: Screen) {
   if (screen === next) return;
   reset();
+  reader.reset();
   screen = next;
   const creating = next === 'create';
   create.hidden = !creating;
@@ -214,7 +221,10 @@ for (const id of ['reset', 'cancel-encode']) {
     byId('select-file').focus();
   });
 }
-window.addEventListener('pagehide', reset);
+window.addEventListener('pagehide', () => {
+  reset();
+  reader.reset();
+});
 
 save.addEventListener('click', () => {
   if (result?.png) downloadPng(result.png);
@@ -267,8 +277,10 @@ async function start() {
       () => screen === 'create' && !job && !result,
     );
     importControls.disabled = false;
+    reader.enable();
   } catch {
     showStatus('startupFailed');
+    reader.startupFailed();
   }
 }
 

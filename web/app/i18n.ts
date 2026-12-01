@@ -61,7 +61,18 @@ const ja = {
   previewAlt: 'QR のペイロードから取り出した写真',
   previewFailed: '確認用の写真を表示できませんでした。',
   readTitle: '写真の QR をよむ',
-  readPlaceholder: '読み取り機能はユニット 5 で追加します。',
+  selectQr: 'QR の画像を選ぶ',
+  pasteQr: 'ここに QR の画像を貼り付け',
+  readingQr: '画像の QR を読み取り中…',
+  scanningQr: 'カメラに QR をかざしてください。',
+  readFailed: '読み取れませんでした',
+  readStartupFailed: '読み取り機能を読み込めませんでした。ページを開き直してください。',
+  readResultTitle: 'QR から取り出した写真',
+  readPreviewFailed: '写真を表示できませんでした。',
+  savePhoto: '写真を保存（AVIF）',
+  rescueTitle: '救出 QR',
+  rescueNoLevel: '元の誤り訂正レベルが不明のため、救出 QR を作れませんでした。',
+  rescueFailed: '救出 QR を作れませんでした。',
 };
 
 const en: typeof ja = {
@@ -125,7 +136,18 @@ const en: typeof ja = {
   previewAlt: 'Photo extracted from the QR payload',
   previewFailed: 'Could not display the photo preview.',
   readTitle: 'Read a photo QR code',
-  readPlaceholder: 'QR reading will be added in unit 5.',
+  selectQr: 'Choose a QR image',
+  pasteQr: 'Paste a QR image here',
+  readingQr: 'Reading the QR code…',
+  scanningQr: 'Hold a QR code in front of the camera.',
+  readFailed: 'Could not read the QR code',
+  readStartupFailed: 'Could not load the QR reader. Reload the page to try again.',
+  readResultTitle: 'Photo from the QR code',
+  readPreviewFailed: 'Could not display the photo.',
+  savePhoto: 'Save photo (AVIF)',
+  rescueTitle: 'Recovered QR code',
+  rescueNoLevel: 'Could not recover the QR code because its original error correction level is unknown.',
+  rescueFailed: 'Could not recover the QR code.',
 };
 
 export type Message = keyof typeof ja;

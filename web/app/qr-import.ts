@@ -1,0 +1,289 @@
+import type { QrMatrix, QrReadResult } from '../lib/index.js';
+import { byId } from './dom.js';
+import { translate, type Message } from './i18n.js';
+import { clipboardImage, readPhoto } from './photo-import.js';
+import { downloadFile, downloadPng, drawQr, nextOutputName, nextPngName, toPng } from './qr-output.js';
+import type { Settings } from './settings.js';
+import { connectViewer } from './viewer.js';
+
+type Library = typeof import('../lib/index.js');
+
+interface ReadResult {
+  photo: Blob;
+  qr?: QrMatrix;
+  png?: Blob;
+}
+
+export function connectQrImport(
+  getLibrary: () => Library | undefined,
+  isActive: () => boolean,
+  getSettings: () => Settings,
+) {
+  const inputCard = byId('read-input');
+  const controls = byId<HTMLFieldSetElement>('read-controls');
+  const file = byId<HTMLInputElement>('qr-file-input');
+  const selectFile = byId<HTMLButtonElement>('select-qr');
+  const pasteBox = byId('paste-qr');
+  const startCamera = byId<HTMLButtonElement>('start-qr-camera');
+  const stopCamera = byId<HTMLButtonElement>('stop-qr-camera');
+  const cameraPanel = byId('qr-camera-panel');
+  const video = byId<HTMLVideoElement>('qr-camera-preview');
+  const resultCard = byId('read-result');
+  const rescue = byId('rescue-qr');
+  const canvas = byId<HTMLCanvasElement>('rescue-canvas');
+  const saveQr = byId<HTMLButtonElement>('save-rescue');
+  const shareQr = byId<HTMLButtonElement>('share-rescue');
+  const status = byId('read-status');
+  const resultStatus = byId('read-result-status');
+  const viewer = connectViewer('read-preview', 'read-preview-error');
+
+  let scan: AbortController | undefined;
+  let cameraTimer: number | undefined;
+  let stream: MediaStream | undefined;
+  let result: ReadResult | undefined;
+  let message: Message | null = null;
+
+  function localize() {
+    const text = message ? translate(getSettings().language, message) : '';
+    status.textContent = result ? '' : text;
+    resultStatus.textContent = result ? text : '';
+  }
+
+  function report(next: Message | null) {
+    message = next;
+    localize();
+  }
+
+  function stopScan() {
+    scan?.abort();
+    scan = undefined;
+    window.clearTimeout(cameraTimer);
+    cameraTimer = undefined;
+    stream?.getTracks().forEach(track => track.stop());
+    stream = undefined;
+    video.srcObject = null;
+    cameraPanel.hidden = true;
+    startCamera.disabled = false;
+  }
+
+  function reset() {
+    stopScan();
+    result = undefined;
+    file.value = '';
+    viewer.clear();
+    canvas.width = 0;
+    canvas.height = 0;
+    resultCard.hidden = true;
+    inputCard.hidden = false;
+    report(getLibrary() ? null : message);
+  }
+
+  function beginScan() {
+    reset();
+    scan = new AbortController();
+    return scan;
+  }
+
+  async function renderPng() {
+    const current = result;
+    if (!current?.qr) return;
+    const width = getSettings().printWidth;
+    current.png = undefined;
+    saveQr.disabled = true;
+    shareQr.disabled = true;
+    try {
+      drawQr(canvas, current.qr, width);
+      const png = await toPng(canvas);
+      if (result !== current || width !== getSettings().printWidth) return;
+      current.png = png;
+      saveQr.disabled = false;
+      shareQr.disabled = false;
+      if (message === 'saveFailed') report(null);
+    } catch {
+      if (result === current && width === getSettings().printWidth) report('saveFailed');
+    }
+  }
+
+  function fail(run: AbortController, error: Message) {
+    if (scan !== run) return;
+    stopScan();
+    report(error);
+    selectFile.focus();
+  }
+
+  async function acceptQr(lib: Library, run: AbortController, { payload, ecLevel }: QrReadResult) {
+    // Extraction validates the entire QV payload before copying out the image.
+    const avif = await lib.extractImage(payload, run.signal);
+    run.signal.throwIfAborted();
+    let qr: QrMatrix | undefined;
+    let rescueError: Message | null = 'rescueNoLevel';
+    if (ecLevel) {
+      try {
+        qr = lib.payloadToQr(payload, ecLevel);
+        rescueError = null;
+      } catch {
+        rescueError = 'rescueFailed';
+      }
+    }
+    stopScan();
+    result = { photo: new Blob([avif], { type: 'image/avif' }), qr };
+    viewer.show(result.photo);
+    inputCard.hidden = true;
+    resultCard.hidden = false;
+    rescue.hidden = !qr;
+    report(rescueError);
+    byId('read-result-title').focus();
+    void renderPng();
+  }
+
+  async function readFile(image: File, lib: Library) {
+    const run = beginScan();
+    report('readingQr');
+    try {
+      // Preserve the pixels of dense QR codes, including print-optimized PNGs.
+      const pixels = await readPhoto(image, Infinity, run.signal);
+      const decode = lib.createQrReader(run.signal);
+      const qr = await decode(pixels);
+      if (qr) await acceptQr(lib, run, qr);
+      else fail(run, 'readFailed');
+    } catch {
+      fail(run, 'readFailed');
+    }
+  }
+
+  selectFile.addEventListener('click', () => file.click());
+  file.addEventListener('change', () => {
+    const image = file.files?.[0];
+    file.value = '';
+    const lib = getLibrary();
+    if (image && lib && isActive()) void readFile(image, lib);
+  });
+
+  document.addEventListener('paste', event => {
+    const lib = getLibrary();
+    if (!lib || !isActive() || result) return;
+    const image = clipboardImage(event.clipboardData);
+    const inside = event.target instanceof Node && pasteBox.contains(event.target);
+    if (image || inside) event.preventDefault();
+    if (image) void readFile(image, lib);
+    else if (inside) report('noClipboardImage');
+  });
+  // The editable target opens the system paste menu on touch devices.
+  pasteBox.addEventListener('beforeinput', event => event.preventDefault());
+  pasteBox.addEventListener('drop', event => event.preventDefault());
+
+  startCamera.addEventListener('click', async () => {
+    const lib = getLibrary();
+    if (!lib) return;
+    const run = beginScan();
+    const { signal } = run;
+    startCamera.disabled = true;
+    cameraPanel.hidden = false;
+    stopCamera.focus();
+    report('cameraStarting');
+
+    try {
+      const opened = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: false,
+      });
+      if (signal.aborted) {
+        opened.getTracks().forEach(track => track.stop());
+        return;
+      }
+      stream = opened;
+      for (const track of stream.getVideoTracks()) {
+        track.addEventListener('ended', () => fail(run, 'cameraFailed'), { once: true, signal });
+      }
+      video.srcObject = stream;
+      await video.play();
+    } catch {
+      fail(run, 'cameraFailed');
+      return;
+    }
+    if (signal.aborted) return;
+
+    try {
+      const frame = document.createElement('canvas');
+      const context = frame.getContext('2d', { willReadFrequently: true });
+      if (!context) throw new Error('Canvas is unavailable');
+      signal.addEventListener('abort', () => {
+        frame.width = 0;
+        frame.height = 0;
+      }, { once: true });
+      const decode = lib.createQrReader(signal);
+      report('scanningQr');
+
+      const scanFrame = async () => {
+        if (signal.aborted) return;
+        try {
+          if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
+              video.videoWidth > 0 && video.videoHeight > 0) {
+            const scale = Math.min(1, 1920 / Math.max(video.videoWidth, video.videoHeight));
+            const width = Math.max(1, Math.round(video.videoWidth * scale));
+            const height = Math.max(1, Math.round(video.videoHeight * scale));
+            if (frame.width !== width || frame.height !== height) {
+              frame.width = width;
+              frame.height = height;
+            }
+            context.drawImage(video, 0, 0, width, height);
+            const qr = await decode(context.getImageData(0, 0, width, height));
+            if (signal.aborted) return;
+            if (qr) {
+              await acceptQr(lib, run, qr);
+              return;
+            }
+          }
+          // Only schedule another frame once the current decode has finished.
+          cameraTimer = window.setTimeout(() => void scanFrame(), 200);
+        } catch {
+          fail(run, 'readFailed');
+        }
+      };
+      void scanFrame();
+    } catch {
+      fail(run, 'readFailed');
+    }
+  });
+
+  for (const button of [stopCamera, byId('reset-read')]) {
+    button.addEventListener('click', () => {
+      reset();
+      selectFile.focus();
+    });
+  }
+  byId('save-photo').addEventListener('click', () => {
+    if (result) downloadFile(result.photo, nextOutputName('avif'));
+  });
+  saveQr.addEventListener('click', () => {
+    if (result?.png) downloadPng(result.png);
+  });
+  shareQr.addEventListener('click', async () => {
+    const current = result;
+    if (!current?.png) return;
+    const data = { files: [new File([current.png], nextPngName(), { type: 'image/png' })] };
+    if (!navigator.share || !navigator.canShare?.(data)) {
+      report('shareUnavailable');
+      return;
+    }
+    report(null);
+    try {
+      await navigator.share(data);
+    } catch (error) {
+      if (result === current && !(error instanceof DOMException && error.name === 'AbortError')) {
+        report('shareFailed');
+      }
+    }
+  });
+
+  return {
+    reset, localize, renderPng,
+    enable() {
+      controls.disabled = false;
+      pasteBox.contentEditable = 'plaintext-only';
+    },
+    startupFailed() {
+      report('readStartupFailed');
+    },
+  };
+}

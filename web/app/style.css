@@ -199,7 +199,7 @@ button.primary:hover:not(:disabled) { background: #701c52; }
   transform: rotate(-11deg);
 }
 
-.import-card h2, .placeholder h2 { margin-bottom: 0.35rem; }
+.import-card h2 { margin-bottom: 0.35rem; }
 
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 
@@ -228,7 +228,23 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
   background: #3a2545;
 }
 
-.progress-card, .placeholder, .result-card { text-align: center; }
+.progress-card, .result-card { text-align: center; }
+
+.paste-box {
+  width: min(100%, 23rem);
+  margin: 0.8rem auto 0;
+  padding: 0.55rem 0.9rem;
+  border: 1px dashed #b17cbb;
+  border-radius: 0.9rem;
+  background: var(--lilac);
+  color: var(--muted);
+  cursor: text;
+}
+
+.paste-box::before {
+  content: attr(aria-label);
+  pointer-events: none;
+}
 
 .loading-heart {
   width: 3.5rem;
@@ -254,7 +270,7 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 
 .progress-card .status { margin: 0 auto 0.8rem; }
 
-#qr {
+.qr-image {
   display: block;
   width: min(100%, 576px);
   height: auto;
@@ -295,6 +311,8 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
   margin: 0.5rem auto 0;
   border-radius: 0.7rem;
 }
+.read-photo button { margin-top: 0.7rem; }
+.rescue { margin-top: 1.25rem; }
 .reset { margin-top: 1rem; }
 
 .settings {

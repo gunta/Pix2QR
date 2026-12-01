@@ -35,23 +35,32 @@ export function toPng(canvas: HTMLCanvasElement): Promise<Blob> {
 
 const saveCounts = new Map<string, number>();
 
-export function nextPngName(): string {
+export function nextOutputName(extension: 'png' | 'avif'): string {
   const now = new Date();
   const pad = (part: number) => String(part).padStart(2, '0');
   const day = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
   const time = `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
   const stem = `pix2qr-${day}-${time}`;
-  const count = (saveCounts.get(stem) ?? 0) + 1;
-  saveCounts.set(stem, count);
-  return count === 1 ? `${stem}.png` : `${stem}-${count}.png`;
+  const key = `${stem}.${extension}`;
+  const count = (saveCounts.get(key) ?? 0) + 1;
+  saveCounts.set(key, count);
+  return count === 1 ? key : `${stem}-${count}.${extension}`;
 }
 
-export function downloadPng(png: Blob): void {
+export function nextPngName(): string {
+  return nextOutputName('png');
+}
+
+export function downloadFile(blob: Blob, name: string): void {
   const anchor = document.createElement('a');
-  const url = URL.createObjectURL(png);
+  const url = URL.createObjectURL(blob);
   anchor.href = url;
-  anchor.download = nextPngName();
+  anchor.download = name;
   anchor.click();
   // The browser reads the URL after the click handler returns.
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function downloadPng(png: Blob): void {
+  downloadFile(png, nextPngName());
 }
