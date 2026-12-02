@@ -1,11 +1,15 @@
 //! The QV v2 container specified in Voice2QR's `docs/format.md`, with the
-//! AVIF format byte assigned in Pix2QR's `docs/requirements.md` §3.
+//! image format bytes assigned in Pix2QR's `docs/requirements.md` §3.
 
 use crate::{Error, Result};
 
 pub const QV_VERSION: u8 = 2;
 pub const SECTION_IMAGE: u8 = 0x03;
+pub const IMAGE_FORMAT_WEBP: u8 = 1;
+pub const IMAGE_FORMAT_JPEG: u8 = 2;
 pub const IMAGE_FORMAT_AVIF: u8 = 3;
+/// Bare AV1 still-picture OBUs (`crate::av1`), written by Pix2QR 2.
+pub const IMAGE_FORMAT_AV1: u8 = 4;
 
 const MAGIC: [u8; 2] = *b"QV";
 const HEADER_LEN: usize = 3;
@@ -65,14 +69,11 @@ pub struct Payload<'a> {
 }
 
 impl<'a> Payload<'a> {
-    /// Create the single AVIF IMAGE section written by Pix2QR.
-    pub fn new_image(data: &'a [u8]) -> Self {
+    /// Create a payload with a single IMAGE section.
+    pub fn new_image(format: u8, data: &'a [u8]) -> Self {
         Self {
             version: QV_VERSION,
-            sections: vec![Section::Image(ImageSection {
-                format: IMAGE_FORMAT_AVIF,
-                data,
-            })],
+            sections: vec![Section::Image(ImageSection { format, data })],
         }
     }
 
@@ -159,10 +160,10 @@ mod tests {
     #[test]
     fn image_only_round_trip_matches_qv_layout() {
         let image = [0xA5; 260];
-        let payload = Payload::new_image(&image);
+        let payload = Payload::new_image(IMAGE_FORMAT_AV1, &image);
         let bytes = payload.build().unwrap();
         assert_eq!(bytes.len(), IMAGE_OVERHEAD + image.len());
-        assert_eq!(&bytes[..IMAGE_OVERHEAD], b"QV\x02\x03\x05\x01\x03");
+        assert_eq!(&bytes[..IMAGE_OVERHEAD], b"QV\x02\x03\x05\x01\x04");
         assert_eq!(Payload::parse(&bytes).unwrap(), payload);
     }
 
@@ -222,10 +223,12 @@ mod tests {
     #[test]
     fn section_length_must_fit_in_two_bytes() {
         let image = vec![0; usize::from(u16::MAX)];
-        let largest = Payload::new_image(&image[1..]).build().unwrap();
+        let largest = Payload::new_image(IMAGE_FORMAT_AV1, &image[1..])
+            .build()
+            .unwrap();
         assert_eq!(&largest[4..6], &[0xFF, 0xFF]);
         assert!(matches!(
-            Payload::new_image(&image).build(),
+            Payload::new_image(IMAGE_FORMAT_AV1, &image).build(),
             Err(Error::TooLarge { .. })
         ));
     }
