@@ -45,7 +45,12 @@ const SOURCE: Dimensions = Dimensions {
 
 #[test]
 fn result_fits_at_the_lowest_fitting_quantizer_of_its_speed() {
-    for effort in [Effort::Fast, Effort::Balanced, Effort::Max] {
+    for effort in [
+        Effort::Fast,
+        Effort::Balanced,
+        Effort::Max,
+        Effort::Exhaustive,
+    ] {
         let (image, attempts) = run(SOURCE, &options(effort), BUDGET);
         let image = image.unwrap();
         assert!(image.data.len() <= BUDGET);
@@ -112,10 +117,20 @@ fn grayscale_encodes_gray_pixels_in_monochrome_only() {
 
 #[test]
 fn effort_sets_the_final_speed_and_how_many_leaders_it_revisits() {
-    for effort in [Effort::Fast, Effort::Balanced, Effort::Max] {
+    for effort in [
+        Effort::Fast,
+        Effort::Balanced,
+        Effort::Max,
+        Effort::Exhaustive,
+    ] {
         let (speed, leaders) = effort.final_pass();
         let (image, attempts) = run(SOURCE, &options(effort), BUDGET);
         image.unwrap();
+        let ranked: BTreeSet<(u32, u32, c_int)> = attempts
+            .iter()
+            .filter(|a| a.speed == SEARCH_SPEED)
+            .map(|a| (a.width, a.height, a.options))
+            .collect();
         let revisited: BTreeSet<(u32, u32, c_int)> = attempts
             .iter()
             .filter(|a| a.speed != SEARCH_SPEED)
@@ -124,7 +139,13 @@ fn effort_sets_the_final_speed_and_how_many_leaders_it_revisits() {
                 (a.width, a.height, a.options)
             })
             .collect();
-        assert_eq!(revisited.len(), leaders, "{effort:?}");
+        let fitting = ranked
+            .iter()
+            .filter(|&&(width, height, option)| {
+                encoded_len(width, height, MAX_QUANTIZER, SEARCH_SPEED, option) <= BUDGET
+            })
+            .count();
+        assert_eq!(revisited.len(), leaders.min(fitting), "{effort:?}");
     }
 }
 

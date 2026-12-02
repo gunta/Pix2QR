@@ -251,6 +251,7 @@ pub unsafe extern "C" fn px_encode_photo(
         0 => fit::Effort::Fast,
         1 => fit::Effort::Balanced,
         2 => fit::Effort::Max,
+        3 => fit::Effort::Exhaustive,
         _ => return PxStatus::InvalidArgument,
     };
     let level_capacity = px_payload_capacity(options.ec_level);
@@ -694,7 +695,7 @@ mod tests {
                 ..DEFAULT_OPTIONS
             },
             PxEncodeOptions {
-                effort: 3,
+                effort: 4,
                 ..DEFAULT_OPTIONS
             },
             PxEncodeOptions {

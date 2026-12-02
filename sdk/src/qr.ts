@@ -18,18 +18,29 @@ const ECC: Record<EcLevel, qrcodegen.QrCode.Ecc> = {
   H: qrcodegen.QrCode.Ecc.HIGH,
 };
 
-/** Data codewords in a version 40 symbol (ISO/IEC 18004 table 9). */
-const DATA_CODEWORDS: Record<EcLevel, number> = { L: 2956, M: 2334, Q: 1666, H: 1276 };
-// Segment headers in versions 27 to 40: 4 mode bits plus the count field.
-const BYTE_HEADER_BITS = 4 + 16;
-const ALPHANUMERIC_HEADER_BITS = 4 + 13;
+const MAX_VERSION = 40;
+const MODE_BITS = 4;
+const { BYTE, ALPHANUMERIC } = qrcodegen.QrSegment.Mode;
+
+/** Data codewords in a symbol (ISO/IEC 18004 table 9). qrcodegen keeps its table private. */
+function dataBits(version: number, ecLevel: EcLevel): number {
+  const table = qrcodegen.QrCode as unknown as {
+    getNumDataCodewords(version: number, ecc: qrcodegen.QrCode.Ecc): number;
+  };
+  return table.getNumDataCodewords(version, ECC[ecLevel]) * 8;
+}
+
+/** Largest binary-mode payload, in bytes, of a symbol `version` (default 40). */
+export function payloadCapacity(ecLevel: EcLevel, version = MAX_VERSION): number {
+  return Math.floor((dataBits(version, ecLevel) - MODE_BITS - BYTE.numCharCountBits(version)) / 8);
+}
 
 /** Largest binary-mode payload, in bytes, for each correction level. */
 export const PAYLOAD_CAPACITY: Record<EcLevel, number> = {
-  L: Math.floor((DATA_CODEWORDS.L * 8 - BYTE_HEADER_BITS) / 8),
-  M: Math.floor((DATA_CODEWORDS.M * 8 - BYTE_HEADER_BITS) / 8),
-  Q: Math.floor((DATA_CODEWORDS.Q * 8 - BYTE_HEADER_BITS) / 8),
-  H: Math.floor((DATA_CODEWORDS.H * 8 - BYTE_HEADER_BITS) / 8),
+  L: payloadCapacity('L'),
+  M: payloadCapacity('M'),
+  Q: payloadCapacity('Q'),
+  H: payloadCapacity('H'),
 };
 
 export function isEcLevel(level: unknown): level is EcLevel {
@@ -68,13 +79,56 @@ export function urlToQr(text: string, ecLevel: EcLevel = 'M'): QrMatrix {
   return toMatrix(segments, ecLevel);
 }
 
-/** Largest payload whose `${base}#${base42}` QR fits a version 40 symbol. */
-export function urlPayloadCapacity(base: string, ecLevel: EcLevel): number {
-  const prefixBits = BYTE_HEADER_BITS + 8 * utf8(`${base.split('#')[0]}#`).length;
-  const available = DATA_CODEWORDS[ecLevel] * 8 - prefixBits - ALPHANUMERIC_HEADER_BITS;
+/** Largest payload whose `${base}#${base42}` QR fits a symbol `version` (default 40). */
+export function urlPayloadCapacity(base: string, ecLevel: EcLevel, version = MAX_VERSION): number {
+  const prefixBits = MODE_BITS + BYTE.numCharCountBits(version)
+    + 8 * utf8(`${base.split('#')[0]}#`).length;
+  const available = dataBits(version, ecLevel) - prefixBits
+    - MODE_BITS - ALPHANUMERIC.numCharCountBits(version);
+  const countLimit = 2 ** ALPHANUMERIC.numCharCountBits(version) - 1;
+  const bits = (length: number) => length > countLimit
+    ? Infinity
+    : 11 * Math.floor(length / 2) + 6 * (length % 2);
   let bytes = Math.max(0, Math.floor(available / 8.25));
-  const bits = (length: number) => 11 * Math.floor(length / 2) + 6 * (length % 2);
   while (bytes > 0 && bits(base42Length(bytes)) > available) bytes--;
   while (bits(base42Length(bytes + 1)) <= available) bytes++;
   return bytes;
+}
+
+export interface PrintSpec {
+  /** Printable width in printer dots, e.g. 576 for an M02S, 384 for a T02. */
+  widthDots: number;
+  /** Smallest module, in printer dots, the target camera reads. Default 4. */
+  minDotsPerModule?: number;
+  /** Quiet zone printed on each side, in modules. 0 when blank paper beyond the print width serves. Default 4. */
+  quietZoneModules?: number;
+  /** Cap on the version, for media where a measured limit is below the geometric one. Default 40. */
+  maxVersion?: number;
+  /** Default 'M'. */
+  ecLevel?: EcLevel;
+  /** Base URL for a URL-mode QR; omit for binary mode. */
+  url?: string;
+}
+
+export interface PrintBudget {
+  /** Pass as `encode`'s `maxBytes`. */
+  maxBytes: number;
+  version: number;
+  dotsPerModule: number;
+}
+
+/**
+ * The largest payload whose QR still prints with `minDotsPerModule` dots per
+ * module. Phone cameras read by printed module size, not by bytes, so this
+ * is the budget to scan reliably. Throws RangeError when no version fits.
+ */
+export function maxBytesFor(spec: PrintSpec): PrintBudget {
+  const { widthDots, minDotsPerModule = 4, quietZoneModules = 4, maxVersion = MAX_VERSION, ecLevel = 'M', url } = spec;
+  if (!isEcLevel(ecLevel)) throw new RangeError(`Unknown error correction level ${ecLevel}`);
+  const dots = (version: number) => Math.floor(widthDots / (17 + 4 * version + 2 * quietZoneModules));
+  let version = Math.min(Math.trunc(maxVersion), MAX_VERSION);
+  while (version >= 1 && dots(version) < minDotsPerModule) version--;
+  if (version < 1) throw new RangeError('No QR version prints that large at this width');
+  const maxBytes = url === undefined ? payloadCapacity(ecLevel, version) : urlPayloadCapacity(url, ecLevel, version);
+  return { maxBytes, version, dotsPerModule: dots(version) };
 }

@@ -3,7 +3,7 @@ import { byId } from './dom.js';
 import { type Message, translate, translatePage } from './i18n.js';
 import { type Library, loadLibrary } from './library.js';
 import { connectPhotoImport, readPhoto, SOURCE_EDGE } from './photo-import.js';
-import { connectPrint } from './print.js';
+import { cameraReadable, connectPrint } from './print.js';
 import { connectQrImport } from './qr-import.js';
 import { downloadPng, drawQr, nextPngName, toPng } from './qr-output.js';
 import { connectSettings } from './settings.js';
@@ -56,6 +56,8 @@ let message: Message | null = null;
 let library: Library | undefined;
 let job: AbortController | undefined;
 let result: Result | undefined;
+/** Payload budget of the encode in progress or shown. */
+let budget = 0;
 let cancelImport: (() => void) | undefined;
 
 let settings = connectSettings(updated => {
@@ -180,7 +182,7 @@ function showResult({ qr, image, avif, payload, text }: EncodeResult, lib: Libra
     qr,
     details: {
       width: image.width, height: image.height, chroma: image.chroma, score: image.score,
-      payloadBytes: payload.length, capacity: lib.PAYLOAD_CAPACITY[qr.ecLevel], url: text !== undefined,
+      payloadBytes: payload.length, capacity: budget, url: text !== undefined,
     },
   };
   progress.hidden = true;
@@ -201,7 +203,11 @@ async function encodeSource(source: Blob | Rgba, lib: Library) {
   reset();
   const controller = new AbortController();
   job = controller;
-  const { urlMode, grayscale, ecLevel } = settings;
+  const { urlMode, grayscale, ecLevel, printWidth } = settings;
+  const url = urlMode ? appUrl() : undefined;
+  // Phones read a printed code by module size, so the print width sets the budget.
+  const maxBytes = lib.maxBytesFor({ ...cameraReadable(printWidth), ecLevel, url }).maxBytes;
+  budget = maxBytes;
   importCard.hidden = true;
   progress.hidden = false;
   byId('cancel-encode').focus();
@@ -216,7 +222,7 @@ async function encodeSource(source: Blob | Rgba, lib: Library) {
   showStatus('encoding');
   // This handler releases the input as soon as the worker has its copy.
   void finishEncoding(lib.encodeInWorker(photo, {
-    grayscale, ecLevel, url: urlMode ? appUrl() : undefined, signal: controller.signal,
+    grayscale, ecLevel, url, maxBytes, signal: controller.signal,
   }), controller, lib);
 }
 

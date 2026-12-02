@@ -32,7 +32,8 @@ node bench/codecs.mjs out 2324 images/*.png
 # Pix2QR 1.0.1（v1.0.1 のライブラリを Node 向けに束ねたディレクトリを渡す）
 node bench/v1.mjs <v1lib> out images/*.png
 
-# Pix2QR 2.x（SDK の入口と探索の強さ fast | balanced | max）
+# Pix2QR 2.x（SDK の入口と探索の強さ fast | balanced | max | exhaustive）
+# --max-bytes=1407 で画像 1,400 B（QV の 7 B を足した上限）
 node bench/v2.mjs sdk/dist/index.js out max images/*.png
 ```
 
@@ -77,3 +78,11 @@ python bench/print_scan.py out.json web/lp/assets/*/qr.png web/lp/assets/*/qr-ur
 `fast` 3.2／3.4 s、`balanced` 7.7／5.1 s、`max` 9.6／9.9 s。1 段目の探索を遅い
 速度（6 や 4）にすると `balanced` は 8.8／8.9 s、9.4／30 s になり、同じ時間なら
 `max` の方が高い。1 段目は速度 8 のままにしている。
+
+`max` が仕上げ直す候補を 3 個から 6 個に増やし、全候補を速度 0 で仕上げ直す
+`exhaustive` を加えた（2026-12-03）。SSIMULACRA2 の平均は画像 1,400 B で
+`max` −15.4、`exhaustive` −15.0（3 個のときは −16.1）、2,324 B で 10.0、10.2
+（同 9.6）。下がった画像は `max` で 0 枚。`exhaustive` は 2,324 B の時刻表 1 枚で、
+エンジン内の採点（CatmullRom 拡大）では上だがベンチの採点（avifdec と Lanczos）
+では下になった。時間の中央値は `max` 22〜32 s、`exhaustive` 約 5 分（ほかの
+計測と並行した高負荷の機械での値で、上限の目安）。

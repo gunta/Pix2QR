@@ -138,6 +138,32 @@ if (isMainThread) {
     assert.deepEqual(PAYLOAD_CAPACITY, { L: 2953, M: 2331, Q: 1663, H: 1273 });
   });
 
+  test('maxBytesFor gives the largest payload that keeps the printed module size', () => {
+    const { maxBytesFor } = sdk;
+    const url = 'https://gunta.github.io/Pix2QR/';
+    // M02S, 576 dots: 4 dots per module last holds at version 29, or 31 without a printed quiet zone.
+    assert.deepEqual(maxBytesFor({ widthDots: 576 }), { maxBytes: 1264, version: 29, dotsPerModule: 4 });
+    assert.deepEqual(maxBytesFor({ widthDots: 576, url }), { maxBytes: 1192, version: 29, dotsPerModule: 4 });
+    assert.deepEqual(maxBytesFor({ widthDots: 576, quietZoneModules: 0, url }),
+      { maxBytes: 1375, version: 31, dotsPerModule: 4 });
+    assert.equal(maxBytesFor({ widthDots: 576, url, ecLevel: 'L' }).maxBytes, 1546);
+    assert.deepEqual(maxBytesFor({ widthDots: 384, minDotsPerModule: 3, maxVersion: 22, url }),
+      { maxBytes: 722, version: 22, dotsPerModule: 3 });
+    assert.throws(() => maxBytesFor({ widthDots: 20 }), RangeError);
+
+    for (const ecLevel of LEVELS) {
+      for (const spec of [{ widthDots: 576 }, { widthDots: 384, minDotsPerModule: 3 }]) {
+        const { maxBytes, version } = maxBytesFor({ ...spec, ecLevel });
+        assert.equal(payloadToQr(new Uint8Array(maxBytes), ecLevel).version, version);
+        assert.equal(payloadToQr(new Uint8Array(maxBytes + 1), ecLevel).version, version + 1);
+        const fits = maxBytesFor({ ...spec, ecLevel, url });
+        assert.equal(urlToQr(payloadToUrl(new Uint8Array(fits.maxBytes).fill(7), url), ecLevel).version, version);
+        assert.equal(urlToQr(payloadToUrl(new Uint8Array(fits.maxBytes + 1).fill(7), url), ecLevel).version,
+          version + 1);
+      }
+    }
+  });
+
   test('decode reports sections and keeps other image formats displayable', async () => {
     // Voice2QR v2 with one 1200 bps (6 byte) Codec2 frame.
     const voiceOnly = Uint8Array.of(0x51, 0x56, 2, 1, 10, 0, 0xb0, 4, 1, 0, 1, 2, 3, 4, 5, 6);

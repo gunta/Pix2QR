@@ -8,7 +8,7 @@
 
 | 入口 | 中身 |
 | --- | --- |
-| `pix2qr` | `init`、`encode`、`decode`、URL 形式、QR 行列の生成、`PAYLOAD_CAPACITY` |
+| `pix2qr` | `init`、`encode`、`decode`、URL 形式、QR 行列の生成、`PAYLOAD_CAPACITY`、`maxBytesFor` |
 | `pix2qr/read` | `readQr`：画像の RGBA から QR の中身を読む（zxing-wasm） |
 | `pix2qr/browser` | `encodeInWorker`：`encode` を専用 Worker で実行、`createQrReader`：カメラ用の読取セッション |
 
@@ -67,7 +67,7 @@ await init({ core, av1 });
 | --- | --- |
 | `ecLevel` | `'L' \| 'M' \| 'Q' \| 'H'`。既定は `'M'` |
 | `grayscale` | `true` でグレー（4:0:0）。既定は `false` |
-| `effort` | `'fast' \| 'balanced' \| 'max'`。既定は `'balanced'` |
+| `effort` | `'fast' \| 'balanced' \| 'max' \| 'exhaustive'`。既定は `'balanced'` |
 | `maxEdge` | 基準画像の長辺（1〜4096）。既定は `384` |
 | `url` | 指定すると URL 形式の QR を作る：`${url}#${base42(payload)}` |
 | `maxBytes` | QV ペイロードの上限バイト数。小さくすると QR のバージョンが下がり、印刷したときの 1 モジュールが大きくなって読み取りやすくなる（例：`1400`）。`url` と併用すると小さい方の上限が効く |
@@ -75,7 +75,8 @@ await init({ core, av1 });
 
 `effort` は仕上げの符号化の速度と、仕上げ直す候補の数を決めます。
 目安（Node、Apple シリコン、基準 384 px）は fast 約 2.5 秒、
-balanced 約 4 秒、max 約 9〜15 秒です。
+balanced 約 4 秒です。max は候補 6 個を最も遅い速度で仕上げ直し、
+exhaustive は全候補を仕上げ直します（高負荷の機械で中央値 22〜32 秒と約 5 分）。
 
 戻り値 `EncodeResult`：
 
@@ -153,6 +154,41 @@ QV のバイト列を base42（`0-9 A-Z $ * - . / :`）にして `#` の後ろ�
 - `QrMatrix` は `{ size, modules, version, ecLevel }` です。`modules` は
   左上から行優先の `Uint8Array`（白 0、黒 1）です。描画時に周囲を白
   4 モジュール以上で囲み、各モジュールを整数ピクセルで描いてください。
+
+### `maxBytesFor(spec)`：印刷して確実に読める容量
+
+スマートフォンのカメラが読めるかどうかはバイト数ではなく、印刷した
+1 モジュールの大きさで決まります。`maxBytesFor` は印刷幅から、1 モジュール
+`minDotsPerModule` ドット以上を保てる最大のバージョンと、その容量を返します。
+戻り値の `maxBytes` を `encode` の `maxBytes` に渡します。
+
+```js
+const { maxBytes } = maxBytesFor({ widthDots: 576, url }); // M02S：{ maxBytes: 1192, version: 29, dotsPerModule: 4 }
+const result = await encode(rgba, { url, maxBytes });
+```
+
+| `spec` | 値と既定値 |
+| --- | --- |
+| `widthDots` | 印刷幅のドット数（M02S は 576、T02 は 384） |
+| `minDotsPerModule` | 1 モジュールの最小ドット数。既定は `4` |
+| `quietZoneModules` | 印刷する余白（モジュール数）。用紙の余白で足りるなら `0`。既定は `4` |
+| `maxVersion` | バージョンの上限。既定は `40` |
+| `ecLevel` | 既定は `'M'` |
+| `url` | URL 形式の QR の基底 URL。省略するとバイトモード |
+
+48 mm の感熱紙では、Pix2QR アプリの読取（Safari のカメラは 1080p）も
+1 フレームあたり約 1.1 KB が上限なので、アプリはバイトモードでも同じ
+上限を掛けます。標準カメラ（URL 形式）の目安。iPhone のカメラ画像を
+模擬し、Apple の Vision の QR 検出器で読んだ結果です（実機では未確認）：
+
+| 媒体 | `spec` | URL 形式の容量 |
+| --- | --- | --- |
+| M02S 48 mm | `{ widthDots: 576, minDotsPerModule: 4 }` | 1,192 B（v29） |
+| M02S 48 mm、用紙の余白を使う | `{ widthDots: 576, minDotsPerModule: 4, quietZoneModules: 0 }` | 1,375 B（v31） |
+| T02 48 mm | `{ widthDots: 384, minDotsPerModule: 3, maxVersion: 22 }` | 722 B（v22） |
+
+画面に表示した QR や 60 mm 以上の印刷なら、Pix2QR アプリは最大容量
+（EC-M 2,331 B）も読めます。
 
 ## QR の読取（`pix2qr/read`）
 

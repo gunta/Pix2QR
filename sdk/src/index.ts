@@ -4,7 +4,7 @@ import { payloadToUrl, urlToPayload } from './url.js';
 import { compileWasm, type WasmSource } from './wasm-source.js';
 
 export { CoreError, PxStatus } from './engine.js';
-export { PAYLOAD_CAPACITY, payloadToQr, urlToQr } from './qr.js';
+export { maxBytesFor, PAYLOAD_CAPACITY, payloadToQr, type PrintBudget, type PrintSpec, urlToQr } from './qr.js';
 export { payloadToUrl, urlToPayload } from './url.js';
 export type { Chroma, ImageMime } from './engine.js';
 export type { EcLevel, QrMatrix } from './qr.js';
@@ -16,7 +16,7 @@ export interface Rgba {
   height: number;
 }
 
-export type Effort = 'fast' | 'balanced' | 'max';
+export type Effort = 'fast' | 'balanced' | 'max' | 'exhaustive';
 
 export interface EncodeOptions {
   /** Default 'M'. */
@@ -82,7 +82,7 @@ export interface Decoded {
 }
 
 const EC_LEVEL: Record<EcLevel, number> = { L: 0, M: 1, Q: 2, H: 3 };
-const EFFORT: Record<Effort, number> = { fast: 0, balanced: 1, max: 2 };
+const EFFORT: Record<Effort, number> = { fast: 0, balanced: 1, max: 2, exhaustive: 3 };
 const AV1_FORMAT = 4;
 const IMAGE_OVERHEAD = 7;
 const MAX_EDGE = 4096;

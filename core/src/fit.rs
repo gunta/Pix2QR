@@ -51,6 +51,9 @@ pub(crate) enum Effort {
     Fast,
     Balanced,
     Max,
+    /// Re-encodes every phase-1 candidate at speed 0: speed 8 misranks the
+    /// candidates speed 0 does best on (codec lab A, 2026-12-03).
+    Exhaustive,
 }
 
 impl Effort {
@@ -59,7 +62,8 @@ impl Effort {
         match self {
             Self::Fast => (6, 1),
             Self::Balanced => (1, 2),
-            Self::Max => (0, 3),
+            Self::Max => (0, 6),
+            Self::Exhaustive => (0, usize::MAX),
         }
     }
 }
