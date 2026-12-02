@@ -1,0 +1,368 @@
+{
+  "placeholder": true,
+  "budget": 2324,
+  "ecLevel": "M",
+  "metric": "SSIMULACRA2 (higher is better), Butteraugli 3-norm (lower is better)",
+  "codecs": [
+    {
+      "id": "pix2qr-1.0",
+      "label": "Pix2QR 1.0 (AVIF, libaom 3.7 speed 6, nearest resize)"
+    },
+    {
+      "id": "pix2qr-2.0",
+      "label": "Pix2QR 2.0 (AV1 10-bit, libaom 3.15 tune=iq, no container)"
+    },
+    {
+      "id": "webp",
+      "label": "WebP (libwebp, -m 6)"
+    },
+    {
+      "id": "jxl",
+      "label": "JPEG XL (libjxl e9)"
+    }
+  ],
+  "images": [
+    {
+      "id": "hanabi-map",
+      "results": {
+        "pix2qr-1.0": {
+          "width": 256,
+          "height": 171,
+          "bytes": 2138,
+          "ssim2": -50.36,
+          "butteraugli": 13.4,
+          "file": "hanabi-map/pix2qr-1.0.avif"
+        },
+        "pix2qr-2.0": {
+          "width": 192,
+          "height": 128,
+          "bytes": 2291,
+          "ssim2": -30.37,
+          "butteraugli": 9.53,
+          "file": "hanabi-map/pix2qr-2.0.avif"
+        },
+        "webp": {
+          "width": 144,
+          "height": 96,
+          "bytes": 2208,
+          "ssim2": -41.49,
+          "butteraugli": 10.15,
+          "file": "hanabi-map/webp.webp"
+        },
+        "jxl": {
+          "width": 96,
+          "height": 64,
+          "bytes": 2311,
+          "ssim2": -46.59,
+          "butteraugli": 11.65,
+          "file": "hanabi-map/jxl.jxl",
+          "fallback": "hanabi-map/jxl.png"
+        }
+      }
+    },
+    {
+      "id": "timetable",
+      "results": {
+        "pix2qr-1.0": {
+          "width": 171,
+          "height": 256,
+          "bytes": 2213,
+          "ssim2": -18.59,
+          "butteraugli": 10,
+          "file": "timetable/pix2qr-1.0.avif"
+        },
+        "pix2qr-2.0": {
+          "width": 256,
+          "height": 384,
+          "bytes": 2107,
+          "ssim2": 22.64,
+          "butteraugli": 6.36,
+          "file": "timetable/pix2qr-2.0.avif"
+        },
+        "webp": {
+          "width": 96,
+          "height": 144,
+          "bytes": 2244,
+          "ssim2": -21.06,
+          "butteraugli": 10.54,
+          "file": "timetable/webp.webp"
+        },
+        "jxl": {
+          "width": 85,
+          "height": 128,
+          "bytes": 2298,
+          "ssim2": -31.44,
+          "butteraugli": 10.09,
+          "file": "timetable/jxl.jxl",
+          "fallback": "timetable/jxl.png"
+        }
+      }
+    },
+    {
+      "id": "venue-floor",
+      "results": {
+        "pix2qr-1.0": {
+          "width": 384,
+          "height": 256,
+          "bytes": 2235,
+          "ssim2": 3.46,
+          "butteraugli": 4.52,
+          "file": "venue-floor/pix2qr-1.0.avif"
+        },
+        "pix2qr-2.0": {
+          "width": 384,
+          "height": 256,
+          "bytes": 2222,
+          "ssim2": 30.81,
+          "butteraugli": 3.49,
+          "file": "venue-floor/pix2qr-2.0.avif"
+        },
+        "webp": {
+          "width": 208,
+          "height": 139,
+          "bytes": 2324,
+          "ssim2": 7.61,
+          "butteraugli": 4.73,
+          "file": "venue-floor/webp.webp"
+        },
+        "jxl": {
+          "width": 96,
+          "height": 64,
+          "bytes": 2292,
+          "ssim2": -16.48,
+          "butteraugli": 9.47,
+          "file": "venue-floor/jxl.jxl",
+          "fallback": "venue-floor/jxl.png"
+        }
+      }
+    },
+    {
+      "id": "hotel-card",
+      "results": {
+        "pix2qr-1.0": {
+          "width": 213,
+          "height": 320,
+          "bytes": 2249,
+          "ssim2": -31.08,
+          "butteraugli": 10.2,
+          "file": "hotel-card/pix2qr-1.0.avif"
+        },
+        "pix2qr-2.0": {
+          "width": 256,
+          "height": 384,
+          "bytes": 2288,
+          "ssim2": -4.13,
+          "butteraugli": 5.58,
+          "file": "hotel-card/pix2qr-2.0.avif"
+        },
+        "webp": {
+          "width": 96,
+          "height": 144,
+          "bytes": 2322,
+          "ssim2": -24.3,
+          "butteraugli": 8.93,
+          "file": "hotel-card/webp.webp"
+        },
+        "jxl": {
+          "width": 64,
+          "height": 96,
+          "bytes": 2304,
+          "ssim2": -33.22,
+          "butteraugli": 11.73,
+          "file": "hotel-card/jxl.jxl",
+          "fallback": "hotel-card/jxl.png"
+        }
+      }
+    },
+    {
+      "id": "evacuation",
+      "results": {
+        "pix2qr-1.0": {
+          "width": 192,
+          "height": 192,
+          "bytes": 2285,
+          "ssim2": -54.31,
+          "butteraugli": 12.31,
+          "file": "evacuation/pix2qr-1.0.avif"
+        },
+        "pix2qr-2.0": {
+          "width": 192,
+          "height": 192,
+          "bytes": 2306,
+          "ssim2": -27.79,
+          "butteraugli": 8.49,
+          "file": "evacuation/pix2qr-2.0.avif"
+        },
+        "webp": {
+          "width": 96,
+          "height": 96,
+          "bytes": 2312,
+          "ssim2": -43.49,
+          "butteraugli": 11.58,
+          "file": "evacuation/webp.webp"
+        },
+        "jxl": {
+          "width": 96,
+          "height": 96,
+          "bytes": 2234,
+          "ssim2": -51.74,
+          "butteraugli": 10.44,
+          "file": "evacuation/jxl.jxl",
+          "fallback": "evacuation/jxl.png"
+        }
+      }
+    },
+    {
+      "id": "trail-map",
+      "results": {
+        "pix2qr-1.0": {
+          "width": 384,
+          "height": 256,
+          "bytes": 2162,
+          "ssim2": -31.57,
+          "butteraugli": 6.18,
+          "file": "trail-map/pix2qr-1.0.avif"
+        },
+        "pix2qr-2.0": {
+          "width": 192,
+          "height": 128,
+          "bytes": 2206,
+          "ssim2": -12.95,
+          "butteraugli": 5.17,
+          "file": "trail-map/pix2qr-2.0.avif"
+        },
+        "webp": {
+          "width": 96,
+          "height": 64,
+          "bytes": 2232,
+          "ssim2": -19.79,
+          "butteraugli": 6.61,
+          "file": "trail-map/webp.webp"
+        },
+        "jxl": {
+          "width": 96,
+          "height": 64,
+          "bytes": 2322,
+          "ssim2": -24.32,
+          "butteraugli": 6.73,
+          "file": "trail-map/jxl.jxl",
+          "fallback": "trail-map/jxl.png"
+        }
+      }
+    },
+    {
+      "id": "medical-card",
+      "results": {
+        "pix2qr-1.0": {
+          "width": 384,
+          "height": 256,
+          "bytes": 2261,
+          "ssim2": 26.49,
+          "butteraugli": 6.25,
+          "file": "medical-card/pix2qr-1.0.avif"
+        },
+        "pix2qr-2.0": {
+          "width": 384,
+          "height": 256,
+          "bytes": 2210,
+          "ssim2": 55.78,
+          "butteraugli": 3.38,
+          "file": "medical-card/pix2qr-2.0.avif"
+        },
+        "webp": {
+          "width": 320,
+          "height": 213,
+          "bytes": 2170,
+          "ssim2": 17.67,
+          "butteraugli": 7.9,
+          "file": "medical-card/webp.webp"
+        },
+        "jxl": {
+          "width": 144,
+          "height": 96,
+          "bytes": 2242,
+          "ssim2": -10.51,
+          "butteraugli": 10.47,
+          "file": "medical-card/jxl.jxl",
+          "fallback": "medical-card/jxl.png"
+        }
+      }
+    },
+    {
+      "id": "family-photo",
+      "results": {
+        "pix2qr-1.0": {
+          "width": 384,
+          "height": 216,
+          "bytes": 2228,
+          "ssim2": 3.38,
+          "butteraugli": 5.51,
+          "file": "family-photo/pix2qr-1.0.avif"
+        },
+        "pix2qr-2.0": {
+          "width": 192,
+          "height": 108,
+          "bytes": 2248,
+          "ssim2": 22.04,
+          "butteraugli": 4.29,
+          "file": "family-photo/pix2qr-2.0.avif"
+        },
+        "webp": {
+          "width": 128,
+          "height": 72,
+          "bytes": 2306,
+          "ssim2": 8.55,
+          "butteraugli": 5.07,
+          "file": "family-photo/webp.webp"
+        },
+        "jxl": {
+          "width": 256,
+          "height": 144,
+          "bytes": 2319,
+          "ssim2": 4.56,
+          "butteraugli": 5.41,
+          "file": "family-photo/jxl.jxl",
+          "fallback": "family-photo/jxl.png"
+        }
+      }
+    },
+    {
+      "id": "lost-pet",
+      "results": {
+        "pix2qr-1.0": {
+          "width": 224,
+          "height": 224,
+          "bytes": 2298,
+          "ssim2": 23.11,
+          "butteraugli": 4.22,
+          "file": "lost-pet/pix2qr-1.0.avif"
+        },
+        "pix2qr-2.0": {
+          "width": 112,
+          "height": 112,
+          "bytes": 2308,
+          "ssim2": 37.58,
+          "butteraugli": 3.85,
+          "file": "lost-pet/pix2qr-2.0.avif"
+        },
+        "webp": {
+          "width": 96,
+          "height": 96,
+          "bytes": 2284,
+          "ssim2": 26.88,
+          "butteraugli": 4.33,
+          "file": "lost-pet/webp.webp"
+        },
+        "jxl": {
+          "width": 192,
+          "height": 192,
+          "bytes": 2323,
+          "ssim2": 22.11,
+          "butteraugli": 4.77,
+          "file": "lost-pet/jxl.jxl",
+          "fallback": "lost-pet/jxl.png"
+        }
+      }
+    }
+  ]
+}
