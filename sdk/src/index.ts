@@ -29,6 +29,12 @@ export interface EncodeOptions {
   maxEdge?: number;
   /** Set for a URL-mode QR: `${url}#${base42(payload)}`. */
   url?: string;
+  /**
+   * Cap on the QV payload in bytes, below the QR capacity. A smaller payload
+   * gives a smaller QR version, so each printed module is larger and easier to
+   * scan. With `url`, the smaller of the two limits applies.
+   */
+  maxBytes?: number;
   signal?: AbortSignal;
 }
 
@@ -110,7 +116,7 @@ function validateRgba({ data, width, height }: Rgba): void {
 
 /** Fit an RGBA image into one QR: the best-scoring AV1 still within the budget. */
 export async function encode(rgba: Rgba, options: EncodeOptions = {}): Promise<EncodeResult> {
-  const { ecLevel = 'M', grayscale = false, effort = 'balanced', maxEdge = 384, url, signal } = options;
+  const { ecLevel = 'M', grayscale = false, effort = 'balanced', maxEdge = 384, url, maxBytes, signal } = options;
   signal?.throwIfAborted();
   validateRgba(rgba);
   if (!isEcLevel(ecLevel)) throw new RangeError(`Unknown error correction level ${ecLevel}`);
@@ -118,10 +124,15 @@ export async function encode(rgba: Rgba, options: EncodeOptions = {}): Promise<E
   if (!Number.isInteger(maxEdge) || maxEdge < 1 || maxEdge > MAX_EDGE) {
     throw new RangeError(`maxEdge must be an integer from 1 to ${MAX_EDGE}`);
   }
-  const maxPayload = url === undefined ? 0 : urlPayloadCapacity(url, ecLevel);
-  if (url !== undefined && maxPayload <= IMAGE_OVERHEAD) {
+  const urlCapacity = url === undefined ? Infinity : urlPayloadCapacity(url, ecLevel);
+  if (url !== undefined && urlCapacity <= IMAGE_OVERHEAD) {
     throw new RangeError('The URL leaves no room for a photo');
   }
+  if (maxBytes !== undefined && (!Number.isInteger(maxBytes) || maxBytes <= IMAGE_OVERHEAD)) {
+    throw new RangeError(`maxBytes must be an integer above ${IMAGE_OVERHEAD}`);
+  }
+  const limit = Math.min(urlCapacity, maxBytes ?? Infinity);
+  const maxPayload = Number.isFinite(limit) ? limit : 0; // 0: the QR capacity
   const core = await ready();
   signal?.throwIfAborted();
 

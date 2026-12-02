@@ -70,6 +70,7 @@ await init({ core, av1 });
 | `effort` | `'fast' \| 'balanced' \| 'max'`。既定は `'balanced'` |
 | `maxEdge` | 基準画像の長辺（1〜4096）。既定は `384` |
 | `url` | 指定すると URL 形式の QR を作る：`${url}#${base42(payload)}` |
+| `maxBytes` | QV ペイロードの上限バイト数。小さくすると QR のバージョンが下がり、印刷したときの 1 モジュールが大きくなって読み取りやすくなる（例：`1400`）。`url` と併用すると小さい方の上限が効く |
 | `signal` | `AbortSignal`。開始前と終了後に確認する（途中で止めたい場合は `encodeInWorker`） |
 
 `effort` は仕上げの符号化の速度と、仕上げ直す候補の数を決めます。

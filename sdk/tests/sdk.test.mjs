@@ -75,6 +75,17 @@ if (isMainThread) {
     assert.deepEqual(ispe(decoded.image.file), { width: image.width, height: image.height });
   });
 
+  test('maxBytes caps the payload and shrinks the QR version', async () => {
+    const photo = await loadFixture(FIXTURES[0]);
+    const full = await encode(photo, { effort: 'fast' });
+    const capped = await encode(photo, { effort: 'fast', maxBytes: 1400 });
+    assert.ok(capped.payload.length <= 1400);
+    assert.ok(capped.qr.version < full.qr.version);
+    const decoded = await decode(capped.payload);
+    assert.deepEqual(ispe(decoded.image.file), { width: capped.image.width, height: capped.image.height });
+    await assert.rejects(encode(photo, { maxBytes: 7 }), RangeError);
+  });
+
   test('URL mode fits a mixed-segment QR and round trips byte for byte', async () => {
     const base = 'https://example.test/Pix2QR/';
     for (const ecLevel of ['M', 'H']) {
