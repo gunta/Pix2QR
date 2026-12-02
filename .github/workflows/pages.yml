@@ -3,6 +3,8 @@ name: Pages
 on:
   push:
     tags: ['v*']
+  # Lets a fork deploy its Pages site without tagging a release.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -24,6 +26,7 @@ jobs:
           node-version: '20'
 
       - name: Check that the tag matches the web version
+        if: github.event_name == 'push'
         working-directory: web
         run: |
           version="$(node -p 'require("./package.json").version')"
