@@ -1,12 +1,16 @@
 //! Pix2QR shared core.
 //!
 //! - [`qv`] reads and writes QV payloads.
-//! - The fit layer searches for an encoding within the QR byte budget.
+//! - [`av1`] validates bare AV1 stills and wraps them as AVIF files.
+//! - The fit layer searches resolution, chroma and quantizer within the QR
+//!   byte budget, scoring each candidate with SSIMULACRA2.
 //! - [`ffi`] exposes the C ABI declared in `core/include/px.h`.
 
+pub mod av1;
 pub mod ffi;
 mod fit;
 pub mod qv;
+mod resize;
 
 /// Errors returned by the core. The C ABI maps these onto [`ffi::PxStatus`].
 #[derive(Debug, PartialEq, Eq)]

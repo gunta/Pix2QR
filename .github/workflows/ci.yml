@@ -21,14 +21,18 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Install FFmpeg for the QR read test fixture
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
-
       - name: Test the Rust core
         working-directory: core
         run: cargo test --locked
+
+      # Builds the core wasm, then runs the Node tests against dist/. The Deno
+      # and Bun smoke tests and the avifdec check skip when those are absent.
+      - name: Test the SDK
+        working-directory: sdk
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
 
       - name: Test and build the web app
         working-directory: web

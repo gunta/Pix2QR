@@ -1,24 +1,32 @@
-import type { FittedPhoto, PhotoPixels, PhotoQr, QrMatrix } from '../lib/index.js';
+import type { Chroma, EncodeResult, QrMatrix, Rgba } from '../../sdk/src/index.js';
 import { byId } from './dom.js';
 import { type Message, translate, translatePage } from './i18n.js';
-import { connectPhotoImport, readPhoto } from './photo-import.js';
-import { connectPrint } from './print.js';
+import { type Library, loadLibrary } from './library.js';
+import { connectPhotoImport, readPhoto, SOURCE_EDGE } from './photo-import.js';
+import { cameraReadable, connectPrint } from './print.js';
 import { connectQrImport } from './qr-import.js';
 import { downloadPng, drawQr, nextPngName, toPng } from './qr-output.js';
 import { connectSettings } from './settings.js';
 import { connectViewer } from './viewer.js';
 import './style.css';
 
-declare const __LIB_VERSION__: string;
-
-type Library = typeof import('../lib/index.js');
 type Screen = 'create' | 'read';
 
 interface Result {
   qr: QrMatrix;
-  fitted: FittedPhoto;
+  details: {
+    width: number;
+    height: number;
+    chroma: Chroma;
+    score: number;
+    payloadBytes: number;
+    capacity: number;
+    url: boolean;
+  };
   png?: Blob;
 }
+
+const CHROMA_LABEL: Record<Chroma, string> = { 420: '4:2:0', 444: '4:4:4', 400: '4:0:0' };
 
 const tabs = {
   create: byId<HTMLButtonElement>('create-tab'),
@@ -48,6 +56,8 @@ let message: Message | null = null;
 let library: Library | undefined;
 let job: AbortController | undefined;
 let result: Result | undefined;
+/** Payload budget of the encode in progress or shown. */
+let budget = 0;
 let cancelImport: (() => void) | undefined;
 
 let settings = connectSettings(updated => {
@@ -79,21 +89,21 @@ function localize() {
   showStatus(message);
   if (!result) return;
 
-  const fitted = result.fitted;
+  const { details } = result;
   const formatter = new Intl.NumberFormat(language);
   const count = translate(language, 'byteCount', {
-    used: formatter.format(fitted.payloadBytes), max: formatter.format(fitted.capacity),
+    used: formatter.format(details.payloadBytes), max: formatter.format(details.capacity),
   });
-  capacity.max = fitted.capacity;
-  capacity.value = fitted.payloadBytes;
+  capacity.max = details.capacity;
+  capacity.value = details.payloadBytes;
   capacity.setAttribute('aria-valuetext', count);
   byId('byte-count').textContent = count;
   byId('fit-details').textContent = translate(language, 'fitDetails', {
-    width: fitted.width, height: fitted.height, quality: fitted.quality,
+    width: details.width, height: details.height, chroma: CHROMA_LABEL[details.chroma],
+    score: new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(details.score),
   });
-  byId('quality-adjusted').hidden = !fitted.qualityAdjusted;
-  byId('resolution-adjusted').hidden = !fitted.resolutionAdjusted;
-  byId('grayscale-applied').hidden = !fitted.grayscale;
+  byId('grayscale-applied').hidden = details.chroma !== '400';
+  byId('url-mode-applied').hidden = !details.url;
 }
 
 function enableExports(ready: boolean) {
@@ -167,8 +177,14 @@ for (const name of ['create', 'read'] as const) {
   });
 }
 
-function showResult({ qr, fitted, avif }: PhotoQr) {
-  result = { qr, fitted };
+function showResult({ qr, image, avif, payload, text }: EncodeResult, lib: Library) {
+  result = {
+    qr,
+    details: {
+      width: image.width, height: image.height, chroma: image.chroma, score: image.score,
+      payloadBytes: payload.length, capacity: budget, url: text !== undefined,
+    },
+  };
   progress.hidden = true;
   resultCard.hidden = false;
   viewer.show(avif);
@@ -178,27 +194,35 @@ function showResult({ qr, fitted, avif }: PhotoQr) {
   void renderPng();
 }
 
-async function encodeSource(source: Blob | PhotoPixels, lib: Library) {
+/** Links in URL-mode QR codes open this app, which reads the photo from `#`. */
+function appUrl(): string {
+  return new URL('./', document.baseURI).href;
+}
+
+async function encodeSource(source: Blob | Rgba, lib: Library) {
   reset();
   const controller = new AbortController();
   job = controller;
-  const { strategy, grayscale, ecLevel } = settings;
+  const { urlMode, grayscale, ecLevel, printWidth } = settings;
+  const url = urlMode ? appUrl() : undefined;
+  // Phones read a printed code by module size, so the print width sets the budget.
+  const maxBytes = lib.maxBytesFor({ ...cameraReadable(printWidth), ecLevel, url }).maxBytes;
+  budget = maxBytes;
   importCard.hidden = true;
   progress.hidden = false;
   byId('cancel-encode').focus();
   showStatus('preparing');
-  let photo: PhotoPixels;
+  let photo: Rgba;
   try {
-    photo = source instanceof Blob
-      ? await readPhoto(source, lib.INITIAL_EDGE, controller.signal) : source;
+    photo = source instanceof Blob ? await readPhoto(source, SOURCE_EDGE, controller.signal) : source;
   } catch {
     if (job === controller) showFailure('importFailed');
     return;
   }
   showStatus('encoding');
   // This handler releases the input as soon as the worker has its copy.
-  void finishEncoding(lib.createPhotoQr(photo, {
-    strategy, grayscale, ecLevel, signal: controller.signal,
+  void finishEncoding(lib.encodeInWorker(photo, {
+    grayscale, ecLevel, url, maxBytes, signal: controller.signal,
   }), controller, lib);
 }
 
@@ -208,13 +232,13 @@ function showFailure(failure: Message) {
   byId('select-file').focus();
 }
 
-async function finishEncoding(pending: Promise<PhotoQr>, controller: AbortController, lib: Library) {
+async function finishEncoding(pending: Promise<EncodeResult>, controller: AbortController, lib: Library) {
   try {
     const generated = await pending;
-    if (job === controller) showResult(generated);
+    if (job === controller) showResult(generated, lib);
   } catch (error) {
     if (job !== controller) return;
-    const tooLarge = error instanceof lib.PhotoQrError && error.code === 'TooLarge';
+    const tooLarge = error instanceof lib.CoreError && error.status === lib.PxStatus.TooLarge;
     showFailure(tooLarge ? 'tooLarge' : 'encodeFailed');
   } finally {
     if (job === controller) job = undefined;
@@ -279,20 +303,27 @@ copy.addEventListener('click', async () => {
   }
 });
 
+/** A URL-mode QR opens the app with the photo in `#`: show it, offline too. */
+function openLink(lib: Library) {
+  if (!lib.urlToPayload(location.href)) return;
+  openScreen('read');
+  void reader.showLink(location.href);
+}
+
 async function start() {
   try {
-    const lib = await import(
-      /* @vite-ignore */ new URL(`lib/v${__LIB_VERSION__}/index.js`, document.baseURI).href
-    ) as Library;
+    const lib = await loadLibrary();
     library = lib;
     cancelImport = connectPhotoImport(
-      lib.INITIAL_EDGE,
+      SOURCE_EDGE,
       source => void encodeSource(source, lib),
       showStatus,
       () => screen === 'create' && !job && !result,
     );
     importControls.disabled = false;
     reader.enable();
+    openLink(lib);
+    window.addEventListener('hashchange', () => openLink(lib));
   } catch {
     showStatus('startupFailed');
     reader.startupFailed();

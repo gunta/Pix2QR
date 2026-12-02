@@ -1,6 +1,12 @@
-import type { PhotoPixels } from '../lib/index.js';
+import type { Rgba } from '../../sdk/src/index.js';
 import { byId } from './dom.js';
 import type { Message } from './i18n.js';
+
+/**
+ * Longest edge handed to the encoder. The canvas only bounds memory; the
+ * library downscales to its reference size with Lanczos3.
+ */
+export const SOURCE_EDGE = 1536;
 
 function resize(
   source: CanvasImageSource, width: number, height: number, maxEdge: number,
@@ -40,7 +46,7 @@ export function clipboardImage(data: DataTransfer | null): File | undefined {
 
 export function connectPhotoImport(
   maxEdge: number,
-  onPhoto: (source: Blob | PhotoPixels) => void,
+  onPhoto: (source: Blob | Rgba) => void,
   report: (message: Message | null) => void,
   isActive: () => boolean,
 ): () => void {
@@ -66,7 +72,7 @@ export function connectPhotoImport(
     cameraButton.disabled = false;
     dropZone.classList.remove('dragging');
   };
-  const submit = (source: Blob | PhotoPixels) => {
+  const submit = (source: Blob | Rgba) => {
     cancel();
     onPhoto(source);
   };

@@ -6,7 +6,8 @@ import { transform } from 'esbuild';
 import { defineConfig } from 'vite';
 import { buildLibrary } from './scripts/build-library.mjs';
 
-const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+// The app loads the SDK it ships with from lib/v<SDK version>/ at run time.
+const { version } = JSON.parse(readFileSync(new URL('../sdk/package.json', import.meta.url), 'utf8'));
 const libraryDir = `lib/v${version}`;
 
 export default defineConfig(({ isPreview }) => ({

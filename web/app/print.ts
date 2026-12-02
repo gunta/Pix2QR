@@ -5,8 +5,23 @@ export function printWidthMm(width: PrintWidth): number {
   return width / (width === 384 ? 203 : 300) * 25.4;
 }
 
+/**
+ * The print an iPhone reads at 150–200 mm, for `maxBytesFor`: the Camera app
+ * (Vision) and the app's reader (zxing at Safari's 1080p) alike. M02S needs
+ * 4 dots (0.34 mm) per module; T02 reads at 3 dots (0.38 mm) only up to
+ * version 22. Simulated captures, not a real iPhone (iphone-scan study,
+ * 2026-12-03).
+ */
+export function cameraReadable(width: PrintWidth) {
+  return width === 576
+    ? { widthDots: 576, minDotsPerModule: 4, quietZoneModules: QUIET_ZONE }
+    : { widthDots: 384, minDotsPerModule: 3, quietZoneModules: QUIET_ZONE, maxVersion: 22 };
+}
+
+const QUIET_ZONE = 4;
+
 export function qrDotLayout(size: number, width: PrintWidth) {
-  const quietZone = 4;
+  const quietZone = QUIET_ZONE;
   const total = size + 2 * quietZone;
   const dots = Math.floor(width / total);
   const offset = Math.floor((width - total * dots) / 2) + quietZone * dots;

@@ -1,10 +1,10 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "rootDir": "./lib",
+    "rootDir": "./src",
     "noEmit": false,
     "declaration": true,
     "emitDeclarationOnly": true
   },
-  "include": ["lib/index.ts"]
+  "include": ["src/index.ts", "src/read.ts", "src/browser.ts"]
 }
