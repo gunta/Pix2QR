@@ -4,11 +4,189 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#faf2ff">
+    <meta name="description" content="写真そのものを QR コードの中に記録する Pix2QR。電波もサーバーもいらず、読み取ったその場で写真が出てきます。">
     <link rel="manifest" href="./manifest.webmanifest">
     <link rel="icon" href="./icon-192.png" type="image/png">
-    <title>Pix2QR</title>
+    <title data-i18n="lpTitle"></title>
+    <script>
+      // A URL-mode QR opens <site>/#<base42 payload>; "BXW" is the base42 of the "QV" magic.
+      // The app reads the fragment on its own, offline through the service worker.
+      function openPhoto() {
+        if (/^#BXW[0-9A-Z$*\-./:]+$/i.test(location.hash)) location.replace('./app.html' + location.hash);
+      }
+      openPhoto();
+      addEventListener('hashchange', openPhoto);
+    </script>
+    <script type="module" src="./lp/main.ts"></script>
   </head>
-  <body>
-    <p><a href="./app.html">Pix2QR</a></p>
+  <body class="lp">
+    <header class="lp-bar">
+      <a class="brand" href="./">
+        <span class="brand-mark" aria-hidden="true">♥</span>
+        <span class="brand-name">Pix2QR</span>
+      </a>
+      <div class="lang-switch" role="group" data-i18n-label="language">
+        <button type="button" data-lang="ja" aria-pressed="true">日本語</button>
+        <button type="button" data-lang="en" aria-pressed="false">English</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <p id="offline-status" class="signal" data-state="checking" role="status">
+            <span class="signal-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <span id="offline-text"></span>
+          </p>
+          <h1 id="hero-title" data-i18n="heroTitle"></h1>
+          <p class="hero-lead" data-i18n="heroLead"></p>
+          <div class="hero-actions">
+            <a class="button primary" href="./app.html" data-i18n="openApp"></a>
+            <button type="button" id="install" data-i18n="install" hidden></button>
+          </div>
+        </div>
+        <figure class="ticket">
+          <div class="ticket-qr">
+            <img id="hero-qr" class="qr-pixels" width="740" height="740" data-i18n-alt="heroQrAlt">
+          </div>
+          <div class="ticket-photo">
+            <img id="hero-photo" data-i18n-alt="heroPhotoAlt">
+          </div>
+          <figcaption>
+            <span data-i18n="heroCaption"></span>
+            <span id="hero-stats" class="ticket-stats"></span>
+          </figcaption>
+        </figure>
+      </section>
+
+      <section class="band" id="cases" aria-labelledby="cases-title">
+        <div class="band-head">
+          <h2 id="cases-title" data-i18n="casesTitle"></h2>
+          <p data-i18n="casesLead"></p>
+          <p id="cases-preview" class="preview-note" data-i18n="previewData" hidden></p>
+        </div>
+        <ul id="case-list" class="case-list"></ul>
+      </section>
+
+      <section class="band scan" aria-labelledby="scan-title">
+        <div class="band-head">
+          <h2 id="scan-title" data-i18n="scanTitle"></h2>
+          <p data-i18n="scanLead"></p>
+        </div>
+        <div class="scan-body">
+          <ol class="steps">
+            <li data-i18n="scanStep1"></li>
+            <li data-i18n="scanStep2"></li>
+            <li data-i18n="scanStep3"></li>
+          </ol>
+          <figure class="scan-try">
+            <img id="scan-qr" class="qr-pixels" data-i18n-alt="scanQrAlt">
+            <figcaption data-i18n="scanTry"></figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="band" id="compare" aria-labelledby="compare-title">
+        <div class="band-head">
+          <h2 id="compare-title"></h2>
+          <p id="compare-lead"></p>
+          <p id="compare-preview" class="preview-note" data-i18n="comparePreview" hidden></p>
+        </div>
+        <div class="compare-chart card">
+          <h3 data-i18n="compareChartTitle"></h3>
+          <ul id="compare-legend" class="legend"></ul>
+          <div id="compare-chart"></div>
+        </div>
+        <div class="compare-viewer card">
+          <div class="viewer-head">
+            <h3 data-i18n="compareViewerTitle"></h3>
+            <select id="compare-image" data-i18n-label="compareChooseImage"></select>
+          </div>
+          <div id="compare-images" class="compare-images"></div>
+          <p class="muted small" data-i18n="compareJxlNote"></p>
+        </div>
+        <div class="compare-table card">
+          <h3 data-i18n="compareTableTitle"></h3>
+          <div class="table-scroll" tabindex="0" role="region" data-i18n-label="compareTableTitle">
+            <table id="compare-table"></table>
+          </div>
+        </div>
+      </section>
+
+      <section class="band how" aria-labelledby="how-title">
+        <div class="band-head">
+          <h2 id="how-title" data-i18n="howTitle"></h2>
+        </div>
+        <ol class="pipeline">
+          <li><b data-i18n="howPhoto"></b><span data-i18n="howPhotoText"></span></li>
+          <li><b>AV1</b><span data-i18n="howAv1Text"></span></li>
+          <li><b>QV</b><span data-i18n="howQvText"></span></li>
+          <li><b data-i18n="howQr"></b><span data-i18n="howQrText"></span></li>
+        </ol>
+        <p class="how-read" data-i18n="howRead"></p>
+        <div class="privacy">
+          <h3 data-i18n="guidePrivacyTitle"></h3>
+          <p data-i18n="lpPrivacy"></p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="lp-footer">
+      <nav>
+        <a href="./app.html" data-i18n="openApp"></a>
+        <a href="./guide.html" data-i18n="guideLink"></a>
+        <a href="https://github.com/tanep3/Pix2QR">GitHub</a>
+        <a href="https://github.com/tanep3/Pix2QR/blob/main/LICENSE" data-i18n="mitLicense"></a>
+      </nav>
+      <p data-i18n="copyright"></p>
+      <p data-i18n="qrTrademark"></p>
+    </footer>
+
+    <dialog id="case-dialog" class="case-dialog" aria-labelledby="dialog-title">
+      <div class="dialog-head">
+        <h2 id="dialog-title"></h2>
+        <button type="button" id="dialog-close" class="icon-button" data-i18n-label="close">✕</button>
+      </div>
+      <p id="dialog-situation"></p>
+      <div class="dialog-grid">
+        <figure>
+          <img id="dialog-original" alt="">
+          <figcaption data-i18n="caseOriginal"></figcaption>
+        </figure>
+        <figure>
+          <img id="dialog-decoded" class="decoded" alt="">
+          <figcaption data-i18n="caseDecoded"></figcaption>
+        </figure>
+        <figure class="dialog-qr">
+          <img id="dialog-qr" class="qr-pixels" alt="">
+          <figcaption data-i18n="caseQrApp"></figcaption>
+        </figure>
+        <figure class="dialog-qr">
+          <img id="dialog-qr-url" class="qr-pixels" alt="">
+          <figcaption data-i18n="caseQrUrl"></figcaption>
+        </figure>
+      </div>
+      <dl id="dialog-stats" class="stats"></dl>
+      <p id="dialog-preview" class="preview-note" data-i18n="previewData" hidden></p>
+      <div class="actions">
+        <button type="button" class="primary" id="dialog-print" data-i18n="casePrint"></button>
+        <a class="button" id="dialog-save" download data-i18n="caseSaveQr"></a>
+      </div>
+    </dialog>
+
+    <div id="print-card" class="print-card" aria-hidden="true">
+      <h2 id="print-title"></h2>
+      <div class="print-qrs">
+        <figure>
+          <img id="print-qr" class="qr-pixels" alt="">
+          <figcaption data-i18n="caseQrApp"></figcaption>
+        </figure>
+        <figure>
+          <img id="print-qr-url" class="qr-pixels" alt="">
+          <figcaption data-i18n="caseQrUrl"></figcaption>
+        </figure>
+      </div>
+      <p id="print-note"></p>
+    </div>
   </body>
 </html>

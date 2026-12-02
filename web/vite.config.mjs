@@ -16,6 +16,8 @@ export default defineConfig(({ isPreview }) => ({
   define: { __LIB_VERSION__: JSON.stringify(version) },
   build: {
     rollupOptions: { input: ['index.html', 'app.html', 'guide.html'] },
+    // Landing page images load lazily as files instead of inflating its script.
+    assetsInlineLimit: 0,
   },
   plugins: [{
     name: 'pix2qr-versioned-library',
@@ -33,10 +35,12 @@ export default defineConfig(({ isPreview }) => ({
       const libraryAssets = (await readdir(join(dir, libraryDir)))
         .filter(name => /\.(js|wasm)$/.test(name))
         .map(name => `${libraryDir}/${name}`);
+      // Everything the pages load: the bundle (pages, scripts, styles, landing page
+      // images), the library, and the public files (manifest, icons).
       const assets = [
-        ...Object.keys(bundle).filter(name => /\.(html|js|css)$/.test(name)),
+        ...Object.keys(bundle),
         ...libraryAssets,
-        'manifest.webmanifest',
+        ...await readdir(new URL('./public', import.meta.url)),
       ].sort();
       const source = await readFile(new URL('./app/sw.ts', import.meta.url), 'utf8');
       const revision = createHash('sha256').update(source);

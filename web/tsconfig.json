@@ -10,5 +10,5 @@
     "noEmit": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["app/**/*.ts"]
+  "include": ["app/**/*.ts", "lp/**/*.ts"]
 }
