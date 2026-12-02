@@ -1,10 +1,9 @@
 {
-  "placeholder": true,
-  "bytes": 1950,
-  "width": 100,
-  "height": 100,
+  "bytes": 2243,
+  "width": 128,
+  "height": 128,
   "chroma": "420",
-  "score": -70.72,
-  "qrVersion": 37,
+  "score": -30.66,
+  "qrVersion": 40,
   "ecLevel": "M"
 }

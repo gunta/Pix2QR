@@ -315,6 +315,18 @@
   background: var(--lilac);
 }
 
+/* A codec that could not fit the image into one QR: same footprint, no picture. */
+.compare-images .no-fit-mark {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 3 / 2;
+  border-top: 4px solid var(--codec, var(--edge));
+  border-radius: 0.4rem;
+  background: var(--lilac);
+  font-size: 2.5rem;
+  color: var(--codec, var(--edge));
+}
+
 .case-pair figure, .dialog-grid figure, .print-qrs figure { margin: 0; }
 
 .case-pair img {

@@ -21,7 +21,8 @@ interface Results {
   ecLevel: string;
   metric: string;
   codecs: Array<{ id: string; label: string }>;
-  images: Array<{ id: string; results: Record<string, CodecResult> }>;
+  /** noFit lists codecs that could not fit the image into one QR at all. */
+  images: Array<{ id: string; results: Record<string, CodecResult>; noFit?: string[] }>;
 }
 
 const results = Object.values(import.meta.glob<Results>('./compare/results.json',
@@ -120,8 +121,15 @@ function drawChart(container: HTMLElement, lang: Language) {
     chart.append(label);
     results.codecs.forEach((codec, position) => {
       const value = row.values[codec.id];
-      if (!value) return;
       const y = top + labelHeight + position * (bar + gap);
+      if (!value) {
+        const image = results.images.find(entry => entry.id === row.id);
+        if (!image?.noFit?.includes(codec.id)) return;
+        const mark = svg('text', { x: x(0) + 4, y: y + bar - 0.5, class: 'value no-fit', fill: color(codec.id) });
+        mark.textContent = `× ${translate(lang, 'compareNoFit')}`;
+        chart.append(mark);
+        return;
+      }
       const path = svg('path', { d: barPath(x(0), x(value.ssim2), y, bar), fill: color(codec.id) });
       const title = svg('title', {});
       title.textContent = `${row.title}, ${shortName(codec.label)}: ${value.ssim2.toFixed(1)}`;
@@ -175,7 +183,16 @@ function showImages(lang: Language, id: string, original?: string) {
   }
   for (const codec of results.codecs) {
     const entry = image.results[codec.id];
-    if (!entry) continue;
+    if (!entry) {
+      if (!image.noFit?.includes(codec.id)) continue;
+      const figure = element('figure', undefined, 'no-fit');
+      figure.style.setProperty('--codec', color(codec.id));
+      const caption = element('figcaption');
+      caption.append(element('b', shortName(codec.label)), element('span', translate(lang, 'compareNoFit')));
+      figure.append(element('div', '×', 'no-fit-mark'), caption);
+      tiles.push(figure);
+      continue;
+    }
     const figure = element('figure');
     figure.style.setProperty('--codec', color(codec.id));
     const caption = element('figcaption');
@@ -219,6 +236,8 @@ function drawTable(lang: Language) {
         }
         td.append(element('span', `Butteraugli ${entry.butteraugli.toFixed(2)}`),
           element('span', `${formatter.format(entry.bytes)} B, ${entry.width} × ${entry.height}`));
+      } else if (image.noFit?.includes(codec.id)) {
+        td.append(element('strong', '×'), element('span', translate(lang, 'compareNoFit')));
       }
       tr.append(td);
     }
@@ -232,6 +251,11 @@ function drawTable(lang: Language) {
     const td = element('td');
     td.append(element('strong', average[codec.id].ssim2.toFixed(1)),
       element('span', `Butteraugli ${average[codec.id].butteraugli.toFixed(2)}`));
+    const counted = results.images.filter(image => image.results[codec.id]).length;
+    if (counted < results.images.length) {
+      td.append(element('span', translate(lang, 'compareCounted')
+        .replace('{n}', String(counted)).replace('{total}', String(results.images.length))));
+    }
     mean.append(td);
   }
   const thead = element('thead');

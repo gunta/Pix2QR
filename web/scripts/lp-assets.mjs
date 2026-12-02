@@ -1,7 +1,7 @@
 // Builds the landing page assets in lp/assets/<id>/.
 //
 //   node scripts/lp-assets.mjs --src <dir of <id>.png originals>   display.avif + ref.png
-//   node scripts/lp-assets.mjs [--sdk <module>] [--url-base <url>] [--scale <px per module>]
+//   node scripts/lp-assets.mjs [--sdk <module>] [--url-base <url>] [--scale <px per module>] [--effort fast|balanced|max]
 //                                                                   qr.png, qr-url.png,
 //                                                                   decoded.avif, meta.json
 //
@@ -32,6 +32,8 @@ const { values: options } = parseArgs({
     sdk: { type: 'string', default: fileURLToPath(new URL('../../sdk/dist/index.js', import.meta.url)) },
     'url-base': { type: 'string', default: 'https://gunta.github.io/Pix2QR/' },
     scale: { type: 'string', default: '4' },
+    // The showcase uses the slowest, best search.
+    effort: { type: 'string', default: 'max' },
     // Marks the output as not made by the release engine, e.g. a stand-in encoder.
     placeholder: { type: 'boolean', default: false },
   },
@@ -147,8 +149,8 @@ async function encodeCases(sdkPath) {
   for (const id of ids) {
     const dir = join(assetsDir, id);
     const rgba = await readRgba(join(dir, 'ref.png'));
-    const binary = await encode(rgba, { ecLevel: EC_LEVEL });
-    const url = await encode(rgba, { ecLevel: EC_LEVEL, url: options['url-base'] });
+    const binary = await encode(rgba, { ecLevel: EC_LEVEL, effort: options.effort });
+    const url = await encode(rgba, { ecLevel: EC_LEVEL, effort: options.effort, url: options['url-base'] });
     const { image, qr } = binary;
     const meta = {
       ...(options.placeholder ? { placeholder: true } : {}),

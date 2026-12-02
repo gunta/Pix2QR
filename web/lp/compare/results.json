@@ -1,136 +1,125 @@
 {
-  "placeholder": true,
   "budget": 2324,
   "ecLevel": "M",
   "metric": "SSIMULACRA2 (higher is better), Butteraugli 3-norm (lower is better)",
   "codecs": [
     {
       "id": "pix2qr-1.0",
-      "label": "Pix2QR 1.0 (AVIF, libaom 3.7 speed 6, nearest resize)"
+      "label": "Pix2QR 1.0.1 (AVIF, libaom 3.7 speed 6, nearest-neighbour resize)"
     },
     {
       "id": "pix2qr-2.0",
-      "label": "Pix2QR 2.0 (AV1 10-bit, libaom 3.15 tune=iq, no container)"
+      "label": "Pix2QR 2.0 (AV1 10-bit, libaom 3.15.3 tune=iq, no container, SSIMULACRA2 search, effort max)"
     },
     {
       "id": "webp",
-      "label": "WebP (libwebp, -m 6)"
+      "label": "WebP (libwebp -m 6 -sharp_yuv, best size and quality)"
     },
     {
       "id": "jxl",
-      "label": "JPEG XL (libjxl e9)"
+      "label": "JPEG XL (libjxl 0.13 e9, best of VarDCT and modular)"
     }
   ],
   "images": [
     {
       "id": "hanabi-map",
       "results": {
-        "pix2qr-1.0": {
-          "width": 256,
-          "height": 171,
-          "bytes": 2138,
-          "ssim2": -50.36,
-          "butteraugli": 13.4,
-          "file": "hanabi-map/pix2qr-1.0.avif"
-        },
         "pix2qr-2.0": {
           "width": 192,
           "height": 128,
-          "bytes": 2291,
-          "ssim2": -30.37,
-          "butteraugli": 9.53,
+          "bytes": 2199,
+          "ssim2": -30.87,
+          "butteraugli": 9.705,
           "file": "hanabi-map/pix2qr-2.0.avif"
         },
         "webp": {
-          "width": 144,
-          "height": 96,
-          "bytes": 2208,
-          "ssim2": -41.49,
-          "butteraugli": 10.15,
+          "width": 160,
+          "height": 107,
+          "bytes": 2214,
+          "ssim2": -41.82,
+          "butteraugli": 10.122,
           "file": "hanabi-map/webp.webp"
         },
         "jxl": {
           "width": 96,
           "height": 64,
-          "bytes": 2311,
-          "ssim2": -46.59,
-          "butteraugli": 11.65,
+          "bytes": 2306,
+          "ssim2": -42.97,
+          "butteraugli": 11.528,
           "file": "hanabi-map/jxl.jxl",
           "fallback": "hanabi-map/jxl.png"
         }
-      }
+      },
+      "noFit": [
+        "pix2qr-1.0"
+      ]
     },
     {
       "id": "timetable",
       "results": {
-        "pix2qr-1.0": {
-          "width": 171,
-          "height": 256,
-          "bytes": 2213,
-          "ssim2": -18.59,
-          "butteraugli": 10,
-          "file": "timetable/pix2qr-1.0.avif"
-        },
         "pix2qr-2.0": {
-          "width": 256,
-          "height": 384,
-          "bytes": 2107,
-          "ssim2": 22.64,
-          "butteraugli": 6.36,
+          "width": 128,
+          "height": 192,
+          "bytes": 2262,
+          "ssim2": 21.45,
+          "butteraugli": 6.434,
           "file": "timetable/pix2qr-2.0.avif"
         },
         "webp": {
-          "width": 96,
-          "height": 144,
-          "bytes": 2244,
-          "ssim2": -21.06,
-          "butteraugli": 10.54,
+          "width": 85,
+          "height": 128,
+          "bytes": 2316,
+          "ssim2": -22.68,
+          "butteraugli": 10.302,
           "file": "timetable/webp.webp"
         },
         "jxl": {
-          "width": 85,
-          "height": 128,
-          "bytes": 2298,
-          "ssim2": -31.44,
-          "butteraugli": 10.09,
+          "width": 128,
+          "height": 192,
+          "bytes": 2315,
+          "ssim2": -20,
+          "butteraugli": 10.347,
           "file": "timetable/jxl.jxl",
           "fallback": "timetable/jxl.png"
         }
-      }
+      },
+      "noFit": [
+        "pix2qr-1.0"
+      ]
     },
     {
       "id": "venue-floor",
       "results": {
         "pix2qr-1.0": {
-          "width": 384,
-          "height": 256,
-          "bytes": 2235,
-          "ssim2": 3.46,
-          "butteraugli": 4.52,
+          "width": 200,
+          "height": 133,
+          "bytes": 2247,
+          "ssim2": -63.61,
+          "butteraugli": 16.261,
           "file": "venue-floor/pix2qr-1.0.avif"
         },
         "pix2qr-2.0": {
-          "width": 384,
-          "height": 256,
-          "bytes": 2222,
-          "ssim2": 30.81,
-          "butteraugli": 3.49,
+          "width": 288,
+          "height": 192,
+          "bytes": 2240,
+          "ssim2": 30.64,
+          "butteraugli": 3.448,
           "file": "venue-floor/pix2qr-2.0.avif"
         },
         "webp": {
-          "width": 208,
-          "height": 139,
-          "bytes": 2324,
-          "ssim2": 7.61,
-          "butteraugli": 4.73,
+          "width": 192,
+          "height": 128,
+          "bytes": 2294,
+          "ssim2": 8,
+          "butteraugli": 4.613,
           "file": "venue-floor/webp.webp"
         },
         "jxl": {
-          "width": 96,
-          "height": 64,
-          "bytes": 2292,
-          "ssim2": -16.48,
-          "butteraugli": 9.47,
+          "width": 384,
+          "height": 256,
+          "bytes": 2318,
+          "ssim2": 0.49,
+          "butteraugli": 6.125,
           "file": "venue-floor/jxl.jxl",
           "fallback": "venue-floor/jxl.png"
         }
@@ -140,35 +129,35 @@
       "id": "hotel-card",
       "results": {
         "pix2qr-1.0": {
-          "width": 213,
-          "height": 320,
-          "bytes": 2249,
-          "ssim2": -31.08,
-          "butteraugli": 10.2,
+          "width": 133,
+          "height": 200,
+          "bytes": 2172,
+          "ssim2": -56.77,
+          "butteraugli": 18.267,
           "file": "hotel-card/pix2qr-1.0.avif"
         },
         "pix2qr-2.0": {
-          "width": 256,
-          "height": 384,
-          "bytes": 2288,
-          "ssim2": -4.13,
-          "butteraugli": 5.58,
+          "width": 128,
+          "height": 192,
+          "bytes": 2274,
+          "ssim2": -5.46,
+          "butteraugli": 7.801,
           "file": "hotel-card/pix2qr-2.0.avif"
         },
         "webp": {
-          "width": 96,
-          "height": 144,
-          "bytes": 2322,
-          "ssim2": -24.3,
-          "butteraugli": 8.93,
+          "width": 128,
+          "height": 192,
+          "bytes": 2288,
+          "ssim2": -21.97,
+          "butteraugli": 7.83,
           "file": "hotel-card/webp.webp"
         },
         "jxl": {
-          "width": 64,
-          "height": 96,
-          "bytes": 2304,
-          "ssim2": -33.22,
-          "butteraugli": 11.73,
+          "width": 128,
+          "height": 192,
+          "bytes": 2324,
+          "ssim2": -28.34,
+          "butteraugli": 9.919,
           "file": "hotel-card/jxl.jxl",
           "fallback": "hotel-card/jxl.png"
         }
@@ -177,74 +166,69 @@
     {
       "id": "evacuation",
       "results": {
-        "pix2qr-1.0": {
-          "width": 192,
-          "height": 192,
-          "bytes": 2285,
-          "ssim2": -54.31,
-          "butteraugli": 12.31,
-          "file": "evacuation/pix2qr-1.0.avif"
-        },
         "pix2qr-2.0": {
-          "width": 192,
-          "height": 192,
-          "bytes": 2306,
-          "ssim2": -27.79,
-          "butteraugli": 8.49,
+          "width": 128,
+          "height": 128,
+          "bytes": 2243,
+          "ssim2": -28.93,
+          "butteraugli": 9.244,
           "file": "evacuation/pix2qr-2.0.avif"
         },
         "webp": {
-          "width": 96,
-          "height": 96,
-          "bytes": 2312,
-          "ssim2": -43.49,
-          "butteraugli": 11.58,
+          "width": 128,
+          "height": 128,
+          "bytes": 2324,
+          "ssim2": -40.88,
+          "butteraugli": 10.22,
           "file": "evacuation/webp.webp"
         },
         "jxl": {
-          "width": 96,
-          "height": 96,
-          "bytes": 2234,
-          "ssim2": -51.74,
-          "butteraugli": 10.44,
+          "width": 192,
+          "height": 192,
+          "bytes": 2318,
+          "ssim2": -45.6,
+          "butteraugli": 11.132,
           "file": "evacuation/jxl.jxl",
           "fallback": "evacuation/jxl.png"
         }
-      }
+      },
+      "noFit": [
+        "pix2qr-1.0"
+      ]
     },
     {
       "id": "trail-map",
       "results": {
         "pix2qr-1.0": {
-          "width": 384,
-          "height": 256,
-          "bytes": 2162,
-          "ssim2": -31.57,
-          "butteraugli": 6.18,
+          "width": 200,
+          "height": 133,
+          "bytes": 1965,
+          "ssim2": -60.19,
+          "butteraugli": 11.014,
           "file": "trail-map/pix2qr-1.0.avif"
         },
         "pix2qr-2.0": {
-          "width": 192,
-          "height": 128,
-          "bytes": 2206,
-          "ssim2": -12.95,
-          "butteraugli": 5.17,
+          "width": 176,
+          "height": 118,
+          "bytes": 2313,
+          "ssim2": -13.62,
+          "butteraugli": 5.136,
           "file": "trail-map/pix2qr-2.0.avif"
         },
         "webp": {
-          "width": 96,
-          "height": 64,
-          "bytes": 2232,
-          "ssim2": -19.79,
-          "butteraugli": 6.61,
+          "width": 144,
+          "height": 96,
+          "bytes": 2322,
+          "ssim2": -19.28,
+          "butteraugli": 5.638,
           "file": "trail-map/webp.webp"
         },
         "jxl": {
-          "width": 96,
-          "height": 64,
-          "bytes": 2322,
-          "ssim2": -24.32,
-          "butteraugli": 6.73,
+          "width": 192,
+          "height": 128,
+          "bytes": 2320,
+          "ssim2": -18.93,
+          "butteraugli": 6.308,
           "file": "trail-map/jxl.jxl",
           "fallback": "trail-map/jxl.png"
         }
@@ -254,35 +238,35 @@
       "id": "medical-card",
       "results": {
         "pix2qr-1.0": {
-          "width": 384,
-          "height": 256,
-          "bytes": 2261,
-          "ssim2": 26.49,
-          "butteraugli": 6.25,
+          "width": 200,
+          "height": 133,
+          "bytes": 2322,
+          "ssim2": -43.47,
+          "butteraugli": 18.914,
           "file": "medical-card/pix2qr-1.0.avif"
         },
         "pix2qr-2.0": {
-          "width": 384,
-          "height": 256,
-          "bytes": 2210,
-          "ssim2": 55.78,
-          "butteraugli": 3.38,
+          "width": 336,
+          "height": 224,
+          "bytes": 2223,
+          "ssim2": 52.99,
+          "butteraugli": 3.806,
           "file": "medical-card/pix2qr-2.0.avif"
         },
         "webp": {
           "width": 320,
           "height": 213,
-          "bytes": 2170,
-          "ssim2": 17.67,
-          "butteraugli": 7.9,
+          "bytes": 2208,
+          "ssim2": 23.96,
+          "butteraugli": 6.464,
           "file": "medical-card/webp.webp"
         },
         "jxl": {
-          "width": 144,
-          "height": 96,
-          "bytes": 2242,
-          "ssim2": -10.51,
-          "butteraugli": 10.47,
+          "width": 176,
+          "height": 117,
+          "bytes": 2295,
+          "ssim2": 3.58,
+          "butteraugli": 10.352,
           "file": "medical-card/jxl.jxl",
           "fallback": "medical-card/jxl.png"
         }
@@ -292,35 +276,35 @@
       "id": "family-photo",
       "results": {
         "pix2qr-1.0": {
-          "width": 384,
-          "height": 216,
-          "bytes": 2228,
-          "ssim2": 3.38,
-          "butteraugli": 5.51,
+          "width": 234,
+          "height": 132,
+          "bytes": 2305,
+          "ssim2": -30.38,
+          "butteraugli": 9.178,
           "file": "family-photo/pix2qr-1.0.avif"
         },
         "pix2qr-2.0": {
           "width": 192,
           "height": 108,
-          "bytes": 2248,
-          "ssim2": 22.04,
-          "butteraugli": 4.29,
+          "bytes": 2250,
+          "ssim2": 22.27,
+          "butteraugli": 4.295,
           "file": "family-photo/pix2qr-2.0.avif"
         },
         "webp": {
           "width": 128,
           "height": 72,
           "bytes": 2306,
-          "ssim2": 8.55,
-          "butteraugli": 5.07,
+          "ssim2": 9.54,
+          "butteraugli": 5.094,
           "file": "family-photo/webp.webp"
         },
         "jxl": {
-          "width": 256,
-          "height": 144,
-          "bytes": 2319,
-          "ssim2": 4.56,
-          "butteraugli": 5.41,
+          "width": 192,
+          "height": 108,
+          "bytes": 2322,
+          "ssim2": 10.1,
+          "butteraugli": 5.714,
           "file": "family-photo/jxl.jxl",
           "fallback": "family-photo/jxl.png"
         }
@@ -330,27 +314,27 @@
       "id": "lost-pet",
       "results": {
         "pix2qr-1.0": {
-          "width": 224,
-          "height": 224,
-          "bytes": 2298,
-          "ssim2": 23.11,
-          "butteraugli": 4.22,
+          "width": 234,
+          "height": 234,
+          "bytes": 2313,
+          "ssim2": 5.5,
+          "butteraugli": 8.1,
           "file": "lost-pet/pix2qr-1.0.avif"
         },
         "pix2qr-2.0": {
           "width": 112,
           "height": 112,
-          "bytes": 2308,
-          "ssim2": 37.58,
-          "butteraugli": 3.85,
+          "bytes": 2304,
+          "ssim2": 37.39,
+          "butteraugli": 3.692,
           "file": "lost-pet/pix2qr-2.0.avif"
         },
         "webp": {
           "width": 96,
           "height": 96,
-          "bytes": 2284,
-          "ssim2": 26.88,
-          "butteraugli": 4.33,
+          "bytes": 2288,
+          "ssim2": 27.49,
+          "butteraugli": 4.275,
           "file": "lost-pet/webp.webp"
         },
         "jxl": {
