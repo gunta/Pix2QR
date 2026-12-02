@@ -1,113 +1,215 @@
-# Pix2QR JS API v1.0.0
+# Pix2QR SDK API v2.0.0
 
-## 写真ファイルを QR に変換する
+写真を 1 個の QR コードに収める SDK です。npm パッケージ名は `pix2qr`
+（ESM のみ、型定義つき）で、同じファイルを GitHub Pages の版付き URL
+`https://tanep3.github.io/Pix2QR/lib/v2.0.0/` でも配っています。
+ブラウザ、Web Worker、Node 20 以降、Deno、Bun、Cloudflare Workers で
+同じ API が動きます。生成とデコードの経路は DOM を使いません。
 
-ブラウザの ES モジュールで使います。次の例の `file` はファイル選択などで取得した `File` です。
+| 入口 | 中身 |
+| --- | --- |
+| `pix2qr` | `init`、`encode`、`decode`、URL 形式、QR 行列の生成、`PAYLOAD_CAPACITY` |
+| `pix2qr/read` | `readQr`：画像の RGBA から QR の中身を読む（zxing-wasm） |
+| `pix2qr/browser` | `encodeInWorker`：`encode` を専用 Worker で実行、`createQrReader`：カメラ用の読取セッション |
+
+## 写真を QR にする
 
 ```js
-import {
-  INITIAL_EDGE, createPhotoQr, extractImage, inspect,
-} from 'https://tanep3.github.io/Pix2QR/lib/v1.0.0/index.js';
+import { encode, decode } from 'pix2qr';
 
-export async function convertPhoto(file, signal) {
-  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
-  const canvas = document.createElement('canvas');
-  try {
-    const scale = Math.min(1, INITIAL_EDGE / Math.max(bitmap.width, bitmap.height));
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('Canvas is unavailable');
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-    const { qr, payload, fitted } = await createPhotoQr(pixels, { ecLevel: 'M', signal });
-    const info = await inspect(payload);
-    const bytes = await extractImage(payload, signal);
-    return { qr, fitted, info, photo: new Blob([bytes], { type: 'image/avif' }) };
-  } finally {
-    bitmap.close();
-  }
-}
+// rgba は向き補正済みの { data, width, height }（ImageData も可）。
+// 大きさは問いません。SDK が長辺 384 px の基準へ Lanczos3 で縮小します。
+const { payload, qr, avif, image } = await encode(rgba, { ecLevel: 'M' });
+console.log(image.width, image.height, image.chroma, image.score);
+
+const { image: photo } = await decode(payload);
+const blob = new Blob([photo.file], { type: photo.mime });
 ```
 
-`createPhotoQr` の戻り値にも抽出済みの `avif` が含まれます。上の例では、読み取ったペイロードにも使える `extractImage` を示しています。
+`encode` は、解像度（長辺 96 px から基準まで 16 px 刻み）と色の間引き
+（4:2:0／4:4:4、グレーは 4:0:0）の組ごとに容量へ収まる最小の量子化値を
+探し、エンコーダの再構成画像を基準画像と SSIMULACRA2 で比べて、
+最も点数の高いものを返します。QR に入るのは AV1 静止画の OBU だけで、
+表示用には標準の AVIF に包み直したもの（`avif`）を返します。
 
-## API 一覧
+### `init(sources?)`
 
-| 関数 | 入力 | 戻り値 |
-| --- | --- | --- |
-| `createPhotoQr(photo, options?)` | 写真の RGBA と変換オプション | `Promise<PhotoQr>` |
-| `extractImage(payload, signal?)` | QV ペイロードと任意の `AbortSignal` | `Promise<Uint8Array<ArrayBuffer>>`（AVIF） |
-| `inspect(payload)` | QV ペイロード | `Promise<PayloadInfo>` |
-| `payloadToQr(payload, ecLevel?)` | QR に入れるバイト列と任意の誤り訂正レベル | `QrMatrix` |
-| `createQrReader(signal)` | 読取セッション用の `AbortSignal` | `(pixels: QrPixels) => Promise<QrReadResult \| null>` |
+```ts
+type WasmSource =
+  | URL | string                      // fetch（http/https）か読み込み（file:）
+  | ArrayBuffer | ArrayBufferView     // wasm のバイト列
+  | WebAssembly.Module                // Cloudflare Workers の import など
+  | Response | Promise<Response>;
 
-## 写真の変換
+function init(sources?: { core?: WasmSource; av1?: WasmSource }): Promise<void>;
+```
 
-`PhotoPixels` は `{ data, width, height }` です。`data` は `Uint8Array` または `Uint8ClampedArray` で、左上から行優先、1 画素 4 バイトの RGBA を詰めます。向きを補正し、縦横比を保って長辺を `INITIAL_EDGE`（384 px）以下に収めてください。`ImageData` もそのまま渡せます。呼び出し元のバッファは変換後も使えます。
+コア（`pix2qr_core.wasm`）とエンコーダ（`p2q_av1.wasm`）を実体化します。
+省略した方はモジュールの隣のファイルを使います。文字列はモジュールの
+URL を基準に解決します。何度
+呼んでも最初の 1 回だけが効き、`encode` と `decode` は必要なら自分で
+`init()` を呼びます。初期化に失敗した場合は、次の呼び出しでやり直します。
+
+Cloudflare Workers ではバイト列からのコンパイルが許されないため、
+wasm をモジュールとして import して渡します。
+
+```js
+import core from 'pix2qr/pix2qr_core.wasm';
+import av1 from 'pix2qr/p2q_av1.wasm';
+import { init, encode } from 'pix2qr';
+
+await init({ core, av1 });
+```
+
+### `encode(rgba, options?)`
 
 | `options` | 値と既定値 |
 | --- | --- |
-| `strategy` | `'quality'`（既定）は画質優先、`'resolution'` は解像度優先 |
-| `grayscale` | `true` でグレー変換。既定は `false` |
 | `ecLevel` | `'L' \| 'M' \| 'Q' \| 'H'`。既定は `'M'` |
-| `signal` | `AbortSignal`。中断時は `signal.reason` で reject |
+| `grayscale` | `true` でグレー（4:0:0）。既定は `false` |
+| `effort` | `'fast' \| 'balanced' \| 'max'`。既定は `'balanced'` |
+| `maxEdge` | 基準画像の長辺（1〜4096）。既定は `384` |
+| `url` | 指定すると URL 形式の QR を作る：`${url}#${base42(payload)}` |
+| `signal` | `AbortSignal`。開始前と終了後に確認する（途中で止めたい場合は `encodeInWorker`） |
 
-`PhotoQr` は次の値を返します。
+`effort` は仕上げの符号化の速度と、仕上げ直す候補の数を決めます。
+目安（Node、Apple シリコン、基準 384 px）は fast 約 2.5 秒、
+balanced 約 4 秒、max 約 9〜15 秒です。
 
-- `payload` と `avif` は、それぞれ QV v2 とそこから取り出した AVIF の `Uint8Array<ArrayBuffer>`。
-- `qr` は描画用の `QrMatrix`。
-- `fitted` は変換後の `width`、`height`、`quality`、調整の有無を示す `resolutionAdjusted` と `qualityAdjusted`、`grayscale`、AVIF の `encodedBytes`、QV 全体の `payloadBytes`、選択した訂正レベルの `capacity`。
+戻り値 `EncodeResult`：
 
-寸法や RGBA の長さが不正な場合は `RangeError` で reject します。フィット失敗は `PhotoQrError` の `code === 'TooLarge'`、Worker 内のその他の処理失敗は `code === 'EncodeFailed'` です。Worker の生成やメッセージ送信がブラウザに拒否された場合はブラウザの例外が返ります。
-
-## ペイロードの確認と AVIF 抽出
-
-`inspect(payload: Uint8Array)` は QV v2 の構造を検証し、`{ version, sections }` を返します。`sections` は格納順の `{ type, length }[]` で、`length` はセクションの値のバイト数です。IMAGE（`type === 0x03`）の `length` には先頭の形式バイトも含まれます。IMAGE の有無にかかわらず構造を確認できます。
-
-`extractImage(payload: Uint8Array, signal?)` は QV v2 の構造を検証し、最初の IMAGE セクションに含まれる AVIF のバイト列をコピーして返します。表示する場合は `image/avif` の `Blob` にするか、ブラウザの画像デコーダに渡してください。中断時は `signal.reason` で reject します。
-
-QV の解析エラーは `CoreError.status` を `PxStatus` と比較して判定します。
-
-| 状態 | 意味 |
+| プロパティ | 中身 |
 | --- | --- |
-| `NotQv` | QV の識別子がない |
-| `BadVersion` | QV v2 以外 |
-| `Malformed` | QV の構造が不正。抽出時は形式バイトが AVIF 以外、または AVIF のバイト列が空の場合も含む |
-| `NoImageSection` | 抽出対象の IMAGE がない |
+| `payload` | QV v2 のバイト列（IMAGE セクション 1 個、形式 4）。常に返る |
+| `image` | `{ format: 4, bytes, width, height, chroma, quantizer, score }`。`bytes` は QR に入る OBU、`chroma` は `'420' \| '444' \| '400'`、`quantizer` は libaom の 0〜63、`score` は SSIMULACRA2 |
+| `avif` | `<img>`、`Blob`、ファイル保存にそのまま使える AVIF |
+| `qr` | 描画用の `QrMatrix`。URL 形式なら URL の QR、そうでなければバイトモードの QR |
+| `text` | URL 形式の QR の文字列（`url` を指定したときだけ） |
 
-WASM ファイルの読込や初期化に失敗した場合は、通信や WebAssembly の例外で reject します。
+RGBA の寸法や長さ、`ecLevel`、`effort`、`maxEdge` が不正な場合と、
+`url` が長すぎて写真の入る余地がない場合は `RangeError` で reject
+します。どの候補も容量に収まらない場合は `CoreError`（`status ===
+PxStatus.TooLarge`）です。
 
-## QR の読取と再生成
+### `decode(input)`
 
-```js
-import { createQrReader, extractImage, payloadToQr }
-  from 'https://tanep3.github.io/Pix2QR/lib/v1.0.0/index.js';
+```ts
+function decode(input: Uint8Array | string): Promise<Decoded>;
 
-export async function readPhotoQr(imageData) {
-  const controller = new AbortController();
-  try {
-    const read = createQrReader(controller.signal);
-    const result = await read(imageData);
-    if (!result) return null;
-    const { payload, ecLevel } = result;
-    const avif = await extractImage(payload, controller.signal);
-    const rescueQr = ecLevel ? payloadToQr(payload, ecLevel) : null;
-    return { avif, rescueQr };
-  } finally {
-    controller.abort();
-  }
+interface Decoded {
+  payload: Uint8Array;
+  version: number;
+  sections: Array<{ type: number; length: number }>;
+  image?: {
+    format: number;                                  // 1 WebP、2 JPEG、3 AVIF、4 AV1
+    mime: 'image/avif' | 'image/webp' | 'image/jpeg';
+    file: Uint8Array;                                // 表示できるファイル（AV1 は AVIF に包み直す）
+    width?: number; height?: number;                 // 形式 3 と 4 で分かる
+  };
 }
 ```
 
-- `createQrReader(signal)` の戻り値には、`QrPixels`（`{ data: Uint8ClampedArray<ArrayBuffer>, width, height }`）を 1 フレームずつ渡します。QR 画像は元の画素数を保ってください。読取時に `data.buffer` の所有権を Worker に渡すため、呼び出し元でも画素が必要な場合はコピーを渡します。
-- QR を検出すると `{ payload, ecLevel }`、見つからないときは `null` を返します。元の訂正レベルを取得できないときは `ecLevel` が `null` になります。デコード失敗や処理中に次のフレームを渡した場合は `Error`、中断時は `signal.reason` で reject します。セッションの終了には `abort()` を使います。
-- `payloadToQr` は `Uint8Array` を指定レベル（既定 `'M'`）のバイトモード QR にします。選択レベルの QR 最大容量を超えると `RangeError` を投げます。
-- `QrMatrix` は `{ version, size, ecLevel, modules }` です。バージョンは 1〜40、`modules` は左上から行優先の `Uint8Array<ArrayBuffer>`（白 0、黒 1）です。描画時に周囲を白 4 モジュール以上で囲み、各モジュールを整数ピクセルで描いてください。
+バイト列は QV ペイロードとして、文字列は URL 形式の QR の文字列（または
+`#` 以降が base42 の QV である任意の URL）として扱います。QV v2 の構造を
+検証し、格納順のセクション一覧を返します。`length` はセクションの値の
+バイト数で、IMAGE（`type === 3`）には形式バイトも含みます。IMAGE が
+無いペイロードは `image` を持ちません。
+
+| `CoreError.status` | 意味 |
+| --- | --- |
+| `PxStatus.NotQv` | QV の識別子がない、または文字列が Pix2QR の URL でない |
+| `PxStatus.BadVersion` | QV v2 以外 |
+| `PxStatus.Malformed` | QV の構造が不正、画像が空、未知の形式、壊れた AV1 静止画 |
+
+## URL 形式（カメラアプリで開ける QR）
+
+```js
+const { qr, text } = await encode(rgba, { url: 'https://tanep3.github.io/Pix2QR/' });
+// text = 'https://tanep3.github.io/Pix2QR/#BXW0CBFGC…'
+```
+
+QV のバイト列を base42（`0-9 A-Z $ * - . / :`）にして `#` の後ろに
+付けます。2 バイトを 3 文字（値 = c0×42² + c1×42 + c2）、末尾の 1 バイトを
+2 文字にします。どの文字も QR の英数字モードに入り、URL の `#` 以降で
+エスケープが要りません。QR は「URL と `#`」をバイトモード、base42 を
+英数字モードの 2 セグメントで作り、`encode` はこの QR がバージョン 40
+に収まる量まで予算を絞ります。スマートフォンの標準カメラで読むと
+`url` のページが開くので、`url` には Pix2QR（または `decode` で `#` を
+読むページ）を指定します。
+
+| 関数 | 中身 |
+| --- | --- |
+| `payloadToUrl(payload, base)` | `${base}#${base42(payload)}`。`base` に `#` があれば置き換える |
+| `urlToPayload(text)` | 最初の `#` 以降を大文字にして戻す。先頭が "QV" でなければ `null` |
+| `urlToQr(text, ecLevel = 'M')` | URL の QR（バイトモードの前置部＋英数字モード） |
+
+## QR 行列
+
+- `payloadToQr(payload, ecLevel = 'M')` はバイト列を指定レベルの
+  バイトモード QR にします。入らない場合は `RangeError` を投げます。
+- `PAYLOAD_CAPACITY` はバイトモードの最大バイト数です：
+  `{ L: 2953, M: 2331, Q: 1663, H: 1273 }`。
+- `QrMatrix` は `{ size, modules, version, ecLevel }` です。`modules` は
+  左上から行優先の `Uint8Array`（白 0、黒 1）です。描画時に周囲を白
+  4 モジュール以上で囲み、各モジュールを整数ピクセルで描いてください。
+
+## QR の読取（`pix2qr/read`）
+
+```js
+import { readQr } from 'pix2qr/read';
+import { decode } from 'pix2qr';
+
+const read = await readQr(imageData);           // { data, width, height }
+if (read) {
+  const isBinary = read.bytes[0] === 0x51 && read.bytes[1] === 0x56; // "QV"
+  const { image } = await decode(isBinary ? read.bytes : read.text);
+}
+```
+
+`readQr(rgba)` は `{ bytes, text, ecLevel } | null` を返します。`bytes` は
+QR の中身のバイト列（通常の QR では QV ペイロード）、`text` は文字列
+（URL 形式の QR では URL）、`ecLevel` は読んだ QR の誤り訂正レベル
+（分からなければ `null`）です。QR が見つからなければ `null` です。
+QR 画像は元の画素数を保って渡してください。読取用の
+`zxing_reader.wasm` はモジュールの隣から読み込みます。
+
+## Worker（`pix2qr/browser`）
+
+- `encodeInWorker(rgba, options?)` は `encode` と同じ引数・戻り値で、
+  専用のモジュール Worker の中で実行します。呼び出し元の画素は
+  コピーして渡すので、そのまま使い続けられます。`signal` を中断すると
+  Worker を即座に止め、`signal.reason` で reject します。
+- `createQrReader(signal)` はカメラ映像向けの読取セッションです。
+  戻り値の関数に RGBA を 1 フレームずつ渡すと `readQr` と同じ結果を
+  返します。フレームのバッファは Worker に移すので、呼び出し元でも
+  使う場合はコピーを渡してください。処理中に次のフレームを渡すと
+  `Error`、中断時は `signal.reason` で reject します。
+- 別オリジンからライブラリを読み込む場合は、同一オリジンの `blob:`
+  ラッパーから Worker を起動します。CSP を設けている場合は、配信元の
+  スクリプトと wasm の取得、`blob:` の Worker を許可してください。
 
 ## 配布ファイル
 
-`web/dist/lib/v1.0.0/` に `index.js`、`index.d.ts` と関連型定義、生成・読取の Worker、コアと AVIF エンコーダの `pix2qr_core.wasm` と `avif_enc.wasm`、QR 読取用の `zxing_reader.wasm`、`THIRD_PARTY_NOTICES` が揃います。自前で配信する場合は、このディレクトリをまとめて配置してください。別オリジンから読み込む場合は、配信元でモジュールと WASM の CORS を許可してください。利用側が CSP を設けている場合は、配信元からのスクリプト・WASM の取得と、Worker の起動に使う `blob:` を許可する必要があります。
+`dist/`（npm）と `lib/v2.0.0/`（GitHub Pages）には `index.js`、
+`read.js`、`browser.js`、Worker の `encode-worker.js` と
+`read-worker.js`、共有チャンク、型定義、`pix2qr_core.wasm`、
+`p2q_av1.wasm`、`zxing_reader.wasm`、`THIRD_PARTY_NOTICES` が揃います。
+自前で配信する場合は、このディレクトリをまとめて配置してください。
+別オリジンから読み込む場合は、配信元でモジュールと wasm の CORS を
+許可してください。`p2q_av1.wasm` は WebAssembly の例外処理と SIMD を
+使います（現行のブラウザ、Node 20 以降で動きます）。
+
+## v1 からの移行
+
+| v1 | v2 |
+| --- | --- |
+| `createPhotoQr(photo, options)` | `encodeInWorker(rgba, options)`（Worker）または `encode(rgba, options)` |
+| `options.strategy` | 廃止。探索が解像度と画質を同時に選ぶ |
+| `fitted.quality` | `image.quantizer`（libaom の 0〜63）と `image.score`（SSIMULACRA2） |
+| `extractImage(payload)` | `decode(payload)` の `image.file`（形式 3 はそのまま、形式 4 は AVIF） |
+| `inspect(payload)` | `decode(payload)` の `version` と `sections` |
+| `INITIAL_EDGE` と 384 px 以下の制約 | 任意の大きさの RGBA を渡し、`maxEdge` で基準を指定 |
+| 形式 3（AVIF） | 書くのは形式 4（AV1 静止画）。読むのは 1〜4 |
 
 © 2026 Tane Channel Technology
 
