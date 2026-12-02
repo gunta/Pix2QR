@@ -76,12 +76,20 @@ Pix2QR は [Voice2QR](https://github.com/tanep3/Voice2QR) と同じ技術の
 - **Sound2QR** — 音・音楽
 - **Media2QR** — 全部入りの統合アプリ
 
+## ランディングページ
+
+公開サイトのトップ（`web/index.html`）は、圏外での使い方と画像形式の比較を紹介するランディングページです。アプリは `app.html`、使い方は `guide.html` にあります。一度開けば、サービスワーカーがサイト全体を保存し、ネットワークなしでも開けます。
+
+花火大会や避難場所マップなどの例の画像と QR は `web/lp/assets/` に、形式比較のデータは `web/lp/compare/results.json` にあります。`web/` で `node scripts/lp-assets.mjs` を実行すると、例の画像から QR を作り直します（使い方はスクリプト冒頭のコメントを参照）。
+
 ## GitHub Pages へのリリース
 
 1. 開発中の版は `0.x` とし、初回公開は `1.0.0` とします。版を更新する際は `web/` で `npm version <version> --no-git-tag-version` を実行し、`package.json` と `package-lock.json` をそろえます。[JS API リファレンス](docs/api.md) の版と URL も更新します。
 2. 変更を `main` に取り込み、CI の成功を確認します。初回は Tane がリポジトリの **Settings → Pages → Source** で **GitHub Actions** を選びます。
 3. Tane がそのコミットに `v<version>` タグ（初回は `v1.0.0`）を付けて push します。Pages ワークフローはタグと `package.json` の一致を確認し、`web/dist` をデプロイします。
-4. [公開 URL](https://tanep3.github.io/Pix2QR/) を開き、[M02S 実機確認手順](docs/verify-print-read.md) に沿って確認します。
+4. [公開 URL](https://tanep3.github.io/Pix2QR/) のアプリ（`app.html`）を開き、[M02S 実機確認手順](docs/verify-print-read.md) に沿って確認します。
+
+フォークでは、タグを付けずに **Actions → Pages → Run workflow** からデプロイできます。この場合はタグと版の照合を行いません。
 
 ## ライセンス
 

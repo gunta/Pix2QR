@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Pix2QR",
   "short_name": "Pix2QR",
-  "start_url": "./",
+  "start_url": "./app.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f9efff",

@@ -36,6 +36,17 @@ export function loadSettings(): Settings {
   };
 }
 
+/** Keeps a language chosen on the landing page for the app and the guide. */
+export function saveLanguage(language: Language): void {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(
+      { ...(saved && typeof saved === 'object' ? saved : {}), language }));
+  } catch {
+    // Storage may be unavailable; the choice then lasts for this page only.
+  }
+}
+
 export function connectSettings(onChange: (settings: Settings) => void): Settings {
   const settings = loadSettings();
   const language = byId<HTMLSelectElement>('language');

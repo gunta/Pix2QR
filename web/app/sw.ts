@@ -6,7 +6,8 @@ const scope = sw.registration.scope;
 const cachePrefix = `pix2qr:${scope}:`;
 const cacheName = cachePrefix + __CACHE_REVISION__;
 const assets = new Set(__PRECACHE_ASSETS__.map(path => new URL(path, scope).href));
-const app = new URL('index.html', scope).href;
+// The scope URL is the landing page; the app lives at app.html.
+const landing = new URL('index.html', scope).href;
 
 sw.addEventListener('install', event => {
   // All cache writes happen here, from the fixed production build asset list.
@@ -30,7 +31,7 @@ sw.addEventListener('fetch', event => {
   // Request URLs keep the fragment, where URL-mode links carry the photo.
   url.hash = '';
   if (request.mode === 'navigate') url.search = '';
-  const asset = url.href === scope ? app : url.href;
+  const asset = url.href === scope ? landing : url.href;
   if (!assets.has(asset)) return;
 
   event.respondWith(caches.open(cacheName)
