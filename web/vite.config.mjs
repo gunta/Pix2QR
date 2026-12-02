@@ -15,7 +15,7 @@ export default defineConfig(({ isPreview }) => ({
   publicDir: '.library',
   define: { __LIB_VERSION__: JSON.stringify(version) },
   build: {
-    rollupOptions: { input: ['index.html', 'guide.html'] },
+    rollupOptions: { input: ['index.html', 'app.html', 'guide.html'] },
   },
   plugins: [{
     name: 'pix2qr-versioned-library',

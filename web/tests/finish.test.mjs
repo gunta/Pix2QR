@@ -31,7 +31,7 @@ test('both dictionaries cover every UI key and use the same substitutions', asyn
     assert.ok(ja[key].trim() && en[key].trim(), key);
     assert.deepEqual(placeholders(ja[key]), placeholders(en[key]), key);
   }
-  for (const page of ['index.html', 'guide.html']) {
+  for (const page of ['index.html', 'app.html', 'guide.html']) {
     const html = await readFile(new URL(page, web), 'utf8');
     for (const [, key] of html.matchAll(/\bdata-i18n(?:-label|-alt)?="([^"]+)"/g)) {
       assert.ok(Object.hasOwn(ja, key), `${page}: ${key}`);
@@ -75,14 +75,16 @@ test('manifest defines a scoped standalone app with matching theme and icon dime
   assert.equal(manifest.name, messages.en.appName);
   assert.equal(manifest.short_name, messages.en.appName);
   assert.equal(manifest.id, './');
-  assert.equal(manifest.start_url, './');
+  assert.equal(manifest.start_url, './app.html');
   assert.equal(manifest.scope, './');
   assert.equal(manifest.display, 'standalone');
   assert.match(manifest.background_color, /^#[\da-f]{6}$/i);
   assert.match(manifest.theme_color, /^#[\da-f]{6}$/i);
-  const html = await readFile(new URL('index.html', web), 'utf8');
-  assert.ok(html.includes('rel="manifest" href="./manifest.webmanifest"'));
-  assert.ok(html.includes(`name="theme-color" content="${manifest.theme_color}"`));
+  for (const page of ['index.html', 'app.html']) {
+    const html = await readFile(new URL(page, web), 'utf8');
+    assert.ok(html.includes('rel="manifest" href="./manifest.webmanifest"'), page);
+    assert.ok(html.includes(`name="theme-color" content="${manifest.theme_color}"`), page);
+  }
 
   for (const size of [192, 512]) {
     const icon = manifest.icons.find(icon => icon.sizes === `${size}x${size}`);
@@ -98,7 +100,7 @@ test('manifest defines a scoped standalone app with matching theme and icon dime
 
 test('service worker precaches only listed assets and serves known routes under a subpath', async () => {
   const scope = 'https://example.test/Pix2QR/';
-  const paths = ['index.html', 'guide.html', 'assets/app.js', 'lib/v0.1.0/pix2qr_core.wasm', 'manifest.webmanifest'];
+  const paths = ['index.html', 'app.html', 'guide.html', 'assets/app.js', 'lib/v0.1.0/pix2qr_core.wasm', 'manifest.webmanifest'];
   const urls = paths.map(path => new URL(path, scope).href);
   const { code } = await transform(await readFile(new URL('app/sw.ts', web), 'utf8'), {
     loader: 'ts',
@@ -132,11 +134,14 @@ test('service worker precaches only listed assets and serves known routes under 
     return response;
   }
   assert.equal(await (await request(scope, 'navigate')).text(), urls[0]);
-  assert.equal(await (await request(`${scope}guide.html?from=app`, 'navigate')).text(), urls[1]);
+  assert.equal(await (await request(`${scope}app.html`, 'navigate')).text(), urls[1]);
+  assert.equal(await (await request(`${scope}#BXW0CB1J`, 'navigate')).text(), urls[0]);
+  assert.equal(await (await request(`${scope}app.html?x=1#BXW0CB1J`, 'navigate')).text(), urls[1]);
+  assert.equal(await (await request(`${scope}guide.html?from=app`, 'navigate')).text(), urls[2]);
+  assert.equal(await (await request(urls[4])).text(), urls[4]);
   // A URL-mode link keeps its photo in the fragment, which the request URL includes.
   assert.equal(await (await request(`${scope}#BXW0CBFGC`, 'navigate')).text(), urls[0]);
   assert.equal(await (await request(`${scope}index.html#BXW0CBFGC`, 'navigate')).text(), urls[0]);
-  assert.equal(await (await request(urls[3])).text(), urls[3]);
   assert.equal(request(scope, 'navigate', 'POST'), undefined);
   assert.equal(request('https://example.test/index.html', 'navigate'), undefined);
   assert.equal(request('https://other.test/Pix2QR/index.html', 'navigate'), undefined);
