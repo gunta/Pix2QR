@@ -630,7 +630,7 @@
 .print-card { display: none; }
 
 @media print {
-  body.lp.printing { min-height: 0; background: #fff; }
+  html:has(body.lp.printing), body.lp.printing { min-height: 0; background: #fff; }
   body.lp.printing > :not(.print-card) { display: none !important; }
   body.lp.printing .print-card { display: block; color: #000; text-align: center; }
   .print-card h2 { margin-bottom: 8mm; font-size: 20pt; }
