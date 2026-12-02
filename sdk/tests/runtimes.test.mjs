@@ -2,6 +2,8 @@
 // is idempotent within one.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -57,3 +59,46 @@ for (const [runtime, args] of [['deno', ['run', '--allow-read', smoke]], ['bun',
         { ok: true, width: 64, height: 48, bytes: JSON.parse((await run(process.execPath, [smoke])).stdout).bytes });
     });
 }
+
+// Cloudflare Workers (workerd through Miniflare): the wasm files are imported
+// as modules and handed to init(). Set MINIFLARE to a miniflare package path
+// when it is not installed here.
+const miniflare = (() => {
+  try {
+    return createRequire(import.meta.url)(process.env.MINIFLARE ?? 'miniflare');
+  } catch {
+    return null;
+  }
+})();
+test('Cloudflare Workers encode and decode with imported wasm modules',
+  { skip: !miniflare && 'miniflare not installed (set MINIFLARE)' }, async () => {
+    const root = fileURLToPath(dist);
+    const worker = `
+      import core from './pix2qr_core.wasm';
+      import av1 from './p2q_av1.wasm';
+      import { decode, encode, init } from './index.js';
+      export default {
+        async fetch() {
+          await init({ core, av1 });
+          const data = new Uint8Array(32 * 24 * 4).fill(128);
+          const { text, image } = await encode({ data, width: 32, height: 24 },
+            { effort: 'fast', url: 'https://example.test/' });
+          const decoded = await decode(text);
+          return Response.json({ width: decoded.image.width, height: decoded.image.height, chroma: image.chroma });
+        },
+      };`;
+    const modules = [{ type: 'ESModule', path: `${root}cf-worker.mjs`, contents: worker },
+      ...readdirSync(root).filter(name => /\.(js|wasm)$/.test(name)).map(name => ({
+        type: name.endsWith('.wasm') ? 'CompiledWasm' : 'ESModule',
+        path: `${root}${name}`,
+        contents: readFileSync(`${root}${name}`),
+      }))];
+    const { Miniflare, convertV4MiniflareOptions = options => options } = miniflare;
+    const mf = new Miniflare(convertV4MiniflareOptions({ modules, modulesRoot: root, compatibilityDate: '2026-09-01' }));
+    try {
+      const response = await mf.dispatchFetch('http://localhost/');
+      assert.deepEqual(await response.json(), { width: 32, height: 24, chroma: '420' });
+    } finally {
+      await mf.dispose();
+    }
+  });
