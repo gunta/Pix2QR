@@ -111,7 +111,7 @@ test('service worker precaches only listed assets and serves known routes under 
     async addAll(requests) {
       for (const request of requests) stored.set(request.url, new Response(request.url));
     },
-    async match(url) { return stored.get(url); },
+    async match(url) { return stored.get(url)?.clone(); },
   };
   runInNewContext(code, {
     URL, Request,
@@ -133,6 +133,9 @@ test('service worker precaches only listed assets and serves known routes under 
   }
   assert.equal(await (await request(scope, 'navigate')).text(), urls[0]);
   assert.equal(await (await request(`${scope}guide.html?from=app`, 'navigate')).text(), urls[1]);
+  // A URL-mode link keeps its photo in the fragment, which the request URL includes.
+  assert.equal(await (await request(`${scope}#BXW0CBFGC`, 'navigate')).text(), urls[0]);
+  assert.equal(await (await request(`${scope}index.html#BXW0CBFGC`, 'navigate')).text(), urls[0]);
   assert.equal(await (await request(urls[3])).text(), urls[3]);
   assert.equal(request(scope, 'navigate', 'POST'), undefined);
   assert.equal(request('https://example.test/index.html', 'navigate'), undefined);
