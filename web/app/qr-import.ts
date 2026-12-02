@@ -223,8 +223,11 @@ export function connectQrImport(
     report('cameraStarting');
 
     try {
+      // A photo QR is version 40 (185 modules with the quiet zone). Reads become
+      // reliable from about 4 camera pixels per module (bench/print_scan.py), which
+      // 1080p only reaches when the phone is closer than most cameras can focus.
       const opened = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
+        video: { facingMode: 'environment', width: { ideal: 3840 }, height: { ideal: 2160 } },
         audio: false,
       });
       if (signal.aborted) {

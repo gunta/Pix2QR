@@ -1,0 +1,9 @@
+name = "pix2qr-sdk-demo"
+main = "src/index.js"
+compatibility_date = "2026-09-01"
+
+# effort "balanced" and "max" need more CPU than the free plan's per-request
+# limit (measured: "fast" runs on a free account, "balanced" stops with error
+# 1102). On Workers Paid, raise the limit:
+# [limits]
+# cpu_ms = 300000
