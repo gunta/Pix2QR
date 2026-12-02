@@ -70,3 +70,10 @@ python bench/print_scan.py out.json web/lp/assets/*/qr.png web/lp/assets/*/qr-ur
   か、M02S を使う。
 - URL 形式の QR も読取率は同じだった。
 - これは模擬であり、実機での確認（`docs/verify-print-read.md`）の代わりにはならない。
+
+## 探索の強さと時間
+
+2.0 の `effort` ごとの実測（11 枚、Node、Apple M5 Pro、SSIMULACRA2 の平均と中央値の時間）：
+`fast` 3.2／3.4 s、`balanced` 7.7／5.1 s、`max` 9.6／9.9 s。1 段目の探索を遅い
+速度（6 や 4）にすると `balanced` は 8.8／8.9 s、9.4／30 s になり、同じ時間なら
+`max` の方が高い。1 段目は速度 8 のままにしている。
