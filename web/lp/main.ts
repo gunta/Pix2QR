@@ -3,6 +3,7 @@ import { type Language, type Message, translate, translatePage } from '../app/i1
 import { loadSettings, saveLanguage } from '../app/settings.js';
 import { CASES, HERO_CASE, type UseCase } from './cases.js';
 import { connectCompare } from './compare.js';
+import { mountSwipe, reference, referenceBox } from './swipe.js';
 import '../app/style.css';
 import './style.css';
 
@@ -24,6 +25,7 @@ let lang: Language = loadSettings().language;
 let offline: Offline = 'checking';
 let opened: UseCase | undefined;
 const dialog = byId<HTMLDialogElement>('case-dialog');
+const dialogSwipe = mountSwipe(byId('dialog-swipe'));
 const localizeCompare = connectCompare(Object.fromEntries(CASES.map(({ id, display }) => [id, display])));
 
 function setImage(id: string, src: string | undefined, alt?: string) {
@@ -93,8 +95,7 @@ function fillDialog(useCase: UseCase) {
   const title = translate(lang, useCase.title);
   byId('dialog-title').textContent = title;
   byId('dialog-situation').textContent = translate(lang, useCase.situation);
-  setImage('dialog-original', useCase.display, title);
-  setImage('dialog-decoded', useCase.decoded, translate(lang, 'caseDecodedAlt', { title }));
+  void compareInDialog(useCase);
   setImage('dialog-qr', useCase.qr, translate(lang, 'caseQrAlt', { title }));
   setImage('dialog-qr-url', useCase.qrUrl, translate(lang, 'caseQrAlt', { title }));
   stats(useCase, byId('dialog-stats'), true);
@@ -103,6 +104,22 @@ function fillDialog(useCase: UseCase) {
   save.hidden = !useCase.qr;
   if (useCase.qr) save.href = useCase.qr;
   save.download = `pix2qr-${useCase.id}.png`;
+}
+
+/** The original against the photo read from the QR, at the same size. */
+async function compareInDialog(useCase: UseCase) {
+  const original = useCase.display ? await reference(useCase.display).catch(() => undefined) : undefined;
+  if (opened !== useCase) return;
+  const title = translate(lang, useCase.title);
+  const { width = 1, height = 1 } = useCase.meta;
+  dialogSwipe.show(lang, original ?? referenceBox({ width, height }), [
+    { name: translate(lang, 'caseOriginal'), picture: original && { src: original.src, alt: title }, facts: [] },
+    {
+      name: translate(lang, 'caseDecoded'),
+      picture: useCase.decoded ? { src: useCase.decoded, alt: translate(lang, 'caseDecodedAlt', { title }) } : undefined,
+      facts: [],
+    },
+  ]);
 }
 
 function openCase(useCase: UseCase) {
