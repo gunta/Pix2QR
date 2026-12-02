@@ -1,6 +1,7 @@
-import { byId } from '../app/dom.js';
+import { byId, element } from '../app/dom.js';
 import { type Language, translate } from '../app/i18n.js';
 import { CASES } from './cases.js';
+import { type Fact, type Reference, mountSwipe, reference, referenceBox, type Side } from './swipe.js';
 
 /** compare/results.json, written by the benchmark. */
 interface CodecResult {
@@ -45,13 +46,6 @@ function svg<K extends keyof SVGElementTagNameMap>(name: K, attributes: Record<s
   const element = document.createElementNS(SVG, name);
   for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, String(value));
   return element;
-}
-
-function element<K extends keyof HTMLElementTagNameMap>(name: K, text?: string, className?: string) {
-  const node = document.createElement(name);
-  if (text !== undefined) node.textContent = text;
-  if (className) node.className = className;
-  return node;
 }
 
 function imageTitle(lang: Language, id: string) {
@@ -147,63 +141,6 @@ function drawChart(container: HTMLElement, lang: Language) {
   container.replaceChildren(chart);
 }
 
-function picture(entry: CodecResult, alt: string) {
-  const image = element('img');
-  image.alt = alt;
-  image.loading = 'lazy';
-  image.width = entry.width;
-  image.height = entry.height;
-  const source = files[`./compare/${entry.file}`];
-  if (!entry.fallback) {
-    image.src = source;
-    return image;
-  }
-  const wrapper = element('picture');
-  const modern = element('source');
-  modern.type = MIMES[entry.file.split('.').pop() ?? ''] ?? '';
-  modern.srcset = source;
-  image.src = files[`./compare/${entry.fallback}`];
-  wrapper.append(modern, image);
-  return wrapper;
-}
-
-function showImages(lang: Language, id: string, original?: string) {
-  const image = results.images.find(entry => entry.id === id);
-  if (!image) return;
-  const title = imageTitle(lang, id);
-  const formatter = new Intl.NumberFormat(lang);
-  const tiles: HTMLElement[] = [];
-  if (original) {
-    const figure = element('figure', undefined, 'original');
-    const img = element('img');
-    img.src = original;
-    img.alt = title;
-    figure.append(img, element('figcaption', translate(lang, 'compareOriginal')));
-    tiles.push(figure);
-  }
-  for (const codec of results.codecs) {
-    const entry = image.results[codec.id];
-    if (!entry) {
-      if (!image.noFit?.includes(codec.id)) continue;
-      const figure = element('figure', undefined, 'no-fit');
-      figure.style.setProperty('--codec', color(codec.id));
-      const caption = element('figcaption');
-      caption.append(element('b', shortName(codec.label)), element('span', translate(lang, 'compareNoFit')));
-      figure.append(element('div', '×', 'no-fit-mark'), caption);
-      tiles.push(figure);
-      continue;
-    }
-    const figure = element('figure');
-    figure.style.setProperty('--codec', color(codec.id));
-    const caption = element('figcaption');
-    caption.append(element('b', shortName(codec.label)), element('span',
-      `${entry.width} × ${entry.height} px, ${formatter.format(entry.bytes)} B, SSIMULACRA2 ${entry.ssim2.toFixed(1)}`));
-    figure.append(picture(entry, `${title}, ${shortName(codec.label)}`), caption);
-    tiles.push(figure);
-  }
-  byId('compare-images').replaceChildren(...tiles);
-}
-
 function drawTable(lang: Language) {
   const formatter = new Intl.NumberFormat(lang);
   const table = byId<HTMLTableElement>('compare-table');
@@ -265,13 +202,95 @@ function drawTable(lang: Language) {
   table.replaceChildren(thead, tbody);
 }
 
+type ImageResults = Results['images'][number];
+
+/** The viewer can show the reference itself next to the codecs. */
+const ORIGINAL = 'original';
+
+/** Pix2QR 2.0 against 1.0.1, or against WebP when 1.0.1 cannot fit the image. */
+function defaultPicks(image: ImageResults) {
+  return ['pix2qr-2.0', image.results['pix2qr-1.0'] ? 'pix2qr-1.0' : 'webp'];
+}
+
+function choiceName(lang: Language, id: string) {
+  if (id === ORIGINAL) return translate(lang, 'caseOriginal');
+  return shortName(results.codecs.find(codec => codec.id === id)?.label ?? id);
+}
+
+function sizeFact(lang: Language, { width, height }: { width: number; height: number }): Fact {
+  return { term: translate(lang, 'statSize'), value: translate(lang, 'sizeValue', { width, height }) };
+}
+
+function codecFacts(lang: Language, entry: CodecResult, other?: CodecResult): Fact[] {
+  const bytes = new Intl.NumberFormat(lang).format(entry.bytes);
+  return [
+    { term: translate(lang, 'statBytes'), value: translate(lang, 'bytesValue', { bytes }) },
+    sizeFact(lang, entry),
+    { term: 'SSIMULACRA2', value: entry.ssim2.toFixed(1), better: !!other && entry.ssim2 > other.ssim2 },
+    { term: 'Butteraugli', value: entry.butteraugli.toFixed(2), better: !!other && entry.butteraugli < other.butteraugli },
+  ];
+}
+
+function sideOf(lang: Language, image: ImageResults, id: string, otherId: string, original?: Reference): Side {
+  const name = choiceName(lang, id);
+  const alt = `${imageTitle(lang, image.id)}, ${name}`;
+  if (id === ORIGINAL) {
+    return { name, picture: original && { src: original.src, alt }, facts: original ? [sizeFact(lang, original)] : [] };
+  }
+  const entry = image.results[id];
+  // lp-compare.mjs leaves out exactly the codecs in noFit.
+  if (!entry) return { name, color: color(id), missing: translate(lang, 'compareNoFit'), facts: [] };
+  const src = files[`./compare/${entry.file}`];
+  const modern = { src, type: MIMES[entry.file.split('.').pop() ?? ''] ?? '' };
+  return {
+    name,
+    color: color(id),
+    picture: entry.fallback ? { src: files[`./compare/${entry.fallback}`], alt, modern } : { src, alt },
+    facts: codecFacts(lang, entry, image.results[otherId]),
+  };
+}
+
 /** Renders the comparison; call again when the language changes. */
 export function connectCompare(originals: Record<string, string | undefined>) {
   const chart = byId('compare-chart');
   const select = byId<HTMLSelectElement>('compare-image');
+  const pickers = [element('select'), element('select')] as const;
+  const swipe = mountSwipe(byId('compare-swipe'), pickers);
+  /** The format the visitor chose for each side; unset follows the image's default. */
+  const picks: Array<string | undefined> = [undefined, undefined];
   let lang: Language = 'ja';
+  let shown = 0;
+
+  async function showImage() {
+    const image = results.images.find(entry => entry.id === select.value);
+    if (!image) return;
+    const current = ++shown;
+    const display = originals[image.id];
+    const original = display ? await reference(display).catch(() => undefined) : undefined;
+    if (current !== shown) return;
+    const [left, right] = defaultPicks(image).map((id, index) => picks[index] ?? id);
+    pickers.forEach((picker, index) => {
+      picker.setAttribute('aria-label', translate(lang, index ? 'compareRight' : 'compareLeft'));
+      picker.replaceChildren(...[ORIGINAL, ...results.codecs.map(codec => codec.id)].map(id => {
+        const fits = id === ORIGINAL || image.results[id];
+        const option = element('option', choiceName(lang, id) + (fits ? '' : ` — ${translate(lang, 'compareNoFit')}`));
+        option.value = id;
+        return option;
+      }));
+      picker.value = index ? right : left;
+    });
+    swipe.show(lang, original ?? referenceBox(Object.values(image.results)[0]), [
+      sideOf(lang, image, left, right, original),
+      sideOf(lang, image, right, left, original),
+    ]);
+  }
+
   new ResizeObserver(() => drawChart(chart, lang)).observe(chart);
-  select.addEventListener('change', () => showImages(lang, select.value, originals[select.value]));
+  select.addEventListener('change', () => void showImage());
+  pickers.forEach((picker, index) => picker.addEventListener('change', () => {
+    picks[index] = picker.value;
+    void showImage();
+  }));
   byId('compare-preview').hidden = !results.placeholder;
 
   return (next: Language) => {
@@ -298,6 +317,6 @@ export function connectCompare(originals: Record<string, string | undefined>) {
     select.value = selected;
     drawChart(chart, lang);
     drawTable(lang);
-    showImages(lang, selected, originals[selected]);
+    void showImage();
   };
 }

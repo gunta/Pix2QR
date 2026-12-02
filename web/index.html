@@ -102,7 +102,8 @@
             <h3 data-i18n="compareViewerTitle"></h3>
             <select id="compare-image" data-i18n-label="compareChooseImage"></select>
           </div>
-          <div id="compare-images" class="compare-images"></div>
+          <p class="viewer-hint" data-i18n="compareViewerHint"></p>
+          <div id="compare-swipe"></div>
           <p class="muted small" data-i18n="compareJxlNote"></p>
         </div>
         <div class="compare-table card">
@@ -173,6 +174,39 @@
         <a class="button" id="dialog-save" download data-i18n="caseSaveQr"></a>
       </div>
     </dialog>
+
+    <template id="swipe-template">
+      <div class="swipe">
+        <div class="swipe-tools">
+          <div class="segmented swipe-layout" role="group" data-i18n-label="swipeView">
+            <button type="button" value="overlay" data-i18n="swipeOverlay"></button>
+            <button type="button" value="side" data-i18n="swipeSide"></button>
+          </div>
+          <div class="segmented">
+            <button type="button" class="swipe-pixels" data-i18n="swipePixels"></button>
+          </div>
+          <div class="segmented swipe-zoom" role="group" data-i18n-label="swipeZoom">
+            <button type="button" value="1">1×</button>
+            <button type="button" value="2">2×</button>
+            <button type="button" value="4">4×</button>
+          </div>
+        </div>
+        <div class="swipe-body">
+          <div class="swipe-heads"><div class="swipe-head"></div><div class="swipe-head"></div></div>
+          <div class="swipe-stage" role="group" data-i18n-label="swipeStage">
+            <div class="swipe-pane"></div>
+            <div class="swipe-pane"></div>
+            <input type="range" class="swipe-range visually-hidden" min="0" max="100" step="1" data-i18n-label="swipeDivider">
+            <div class="swipe-divider" aria-hidden="true">
+              <span class="swipe-handle">
+                <svg viewBox="0 0 24 24"><path d="M9 6 3 12l6 6M15 6l6 6-6 6"/></svg>
+              </span>
+            </div>
+          </div>
+          <table class="swipe-facts"></table>
+        </div>
+      </div>
+    </template>
 
     <div id="print-card" class="print-card" aria-hidden="true">
       <h2 id="print-title"></h2>

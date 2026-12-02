@@ -72,7 +72,8 @@
   letter-spacing: -0.03em;
 }
 
-.lang-switch {
+/* A pill of toggle buttons; the pressed one is filled. */
+.lang-switch, .segmented {
   display: flex;
   padding: 0.2rem;
   border: 1px solid var(--edge);
@@ -80,7 +81,7 @@
   background: #fffcffb8;
 }
 
-.lang-switch button {
+.lang-switch button, .segmented button {
   min-height: 2.3rem;
   padding: 0.2rem 0.8rem;
   border-color: transparent;
@@ -89,7 +90,7 @@
   font-size: 0.85rem;
 }
 
-.lang-switch [aria-pressed="true"] {
+.lang-switch [aria-pressed="true"], .segmented [aria-pressed="true"] {
   border-color: #e1b3d5;
   background: var(--rose);
   color: #702052;
@@ -315,18 +316,6 @@
   background: var(--lilac);
 }
 
-/* A codec that could not fit the image into one QR: same footprint, no picture. */
-.compare-images .no-fit-mark {
-  display: grid;
-  place-items: center;
-  aspect-ratio: 3 / 2;
-  border-top: 4px solid var(--codec, var(--edge));
-  border-radius: 0.4rem;
-  background: var(--lilac);
-  font-size: 2.5rem;
-  color: var(--codec, var(--edge));
-}
-
 .case-pair figure, .dialog-grid figure, .print-qrs figure { margin: 0; }
 
 .case-pair img {
@@ -515,36 +504,8 @@
   background: #fefaff;
 }
 
-.compare-images {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.8rem;
-}
-
-.compare-images figure { margin: 0; }
-.compare-images + p { margin-top: 0.9rem; }
-.compare-images .original { grid-column: 1 / -1; }
-
-/* Wide screens: the original large on the left, the four formats two by two. */
-@media (min-width: 60rem) {
-  .compare-images { grid-template-columns: 1.3fr 1fr 1fr; align-items: start; }
-  .compare-images .original { grid-row: span 2; grid-column: auto; }
-}
-
-.compare-images img {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-top: 4px solid var(--codec, var(--edge));
-  border-radius: 0.4rem;
-  background: var(--lilac);
-}
-
-.compare-images .original img { max-height: 22rem; object-fit: contain; }
-
-.compare-images figcaption { margin-top: 0.3rem; font-size: 0.78rem; line-height: 1.4; }
-.compare-images figcaption b { display: block; font-size: 0.85rem; }
-.compare-images figcaption span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.viewer-hint { margin-bottom: 0.9rem; color: var(--muted); font-size: 0.9rem; font-weight: 600; }
+#compare-swipe + p { margin-top: 0.9rem; }
 
 .table-scroll { overflow-x: auto; }
 
@@ -569,6 +530,189 @@
 #compare-table td span { color: var(--muted); font-size: 0.75rem; }
 #compare-table td.best { background: var(--rose); }
 #compare-table .mean th, #compare-table .mean td { border-top: 2px solid var(--edge); font-weight: 850; }
+
+/* Swipe comparison: both sides in one box the shape of the 384 px reference. The panes stack
+   and clip at the divider, or sit side by side; zoom and pan move both images together. */
+
+.swipe { --split: 50%; --zoom: 1; --pan-x: 0; --pan-y: 0; --ratio: 1; --tall: min(28rem, 56svh); }
+
+.swipe-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.45rem;
+  margin-bottom: 0.8rem;
+}
+
+.swipe-body { width: min(100%, var(--ratio) * var(--tall)); margin-inline: auto; }
+.swipe[data-layout="side"] .swipe-body { width: min(100%, 2 * var(--ratio) * var(--tall) + 0.5rem); }
+
+.swipe-heads {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.swipe-head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.45rem;
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.swipe-head::before {
+  flex: none;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  background: var(--codec, var(--ink));
+  content: "";
+}
+
+.swipe-head + .swipe-head { flex-direction: row-reverse; text-align: end; }
+
+.swipe-head select {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2.45rem;
+  padding: 0.25rem 0.4rem;
+  border: 1px solid #bda6ce;
+  border-bottom: 3px solid var(--codec, var(--ink));
+  border-radius: 0.64rem;
+  background: #fefaff;
+  font-size: 0.85rem;
+  font-weight: 750;
+  text-overflow: ellipsis;
+}
+
+.swipe-stage {
+  position: relative;
+  display: grid;
+  user-select: none;
+  -webkit-user-select: none;
+  /* Horizontal drags move the divider; the page still scrolls and pinches. */
+  touch-action: pan-y pinch-zoom;
+}
+
+.swipe[data-layout="overlay"][data-zoom="1"] .swipe-stage { cursor: ew-resize; }
+.swipe:not([data-zoom="1"]) .swipe-stage { cursor: grab; touch-action: pinch-zoom; }
+.swipe.dragging .swipe-stage { cursor: grabbing; }
+
+.swipe[data-layout="side"] .swipe-stage { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+
+.swipe-pane {
+  position: relative;
+  grid-area: 1 / 1;
+  aspect-ratio: var(--ratio);
+  overflow: hidden;
+  border-radius: 0.7rem;
+  background: var(--lilac);
+}
+
+.swipe[data-layout="side"] .swipe-pane + .swipe-pane { grid-area: 1 / 2; }
+.swipe[data-layout="overlay"] .swipe-pane:first-child { clip-path: inset(0 calc(100% - var(--split)) 0 0); }
+.swipe[data-layout="overlay"] .swipe-pane + .swipe-pane { clip-path: inset(0 0 0 var(--split)); }
+
+/* Every format is stretched to the reference box, as the metrics compare it. */
+.swipe-pane img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: scale(var(--zoom)) translate(calc(var(--pan-x) * -100%), calc(var(--pan-y) * -100%));
+  transform-origin: 0 0;
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.swipe.pixels .swipe-pane img { image-rendering: pixelated; }
+.swipe.dragging .swipe-pane img { transition: none; }
+
+/* A format that cannot fit the image: hatched, with the reason centered in its visible part. */
+.swipe-missing {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  padding: 0.6rem;
+  background: repeating-linear-gradient(135deg, #f2eaff 0 0.6rem, #fbf7ff 0.6rem 1.2rem);
+  font-size: 0.85rem;
+  font-weight: 800;
+  text-align: center;
+}
+
+.swipe[data-layout="overlay"] .swipe-pane:first-child .swipe-missing { right: calc(100% - var(--split)); }
+.swipe[data-layout="overlay"] .swipe-pane + .swipe-pane .swipe-missing { left: var(--split); }
+.swipe-missing b { color: var(--codec, var(--muted)); font-size: 2.4rem; line-height: 1.1; }
+
+.swipe-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--split);
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+  box-shadow: 0 0 0 1px #45285759;
+  cursor: ew-resize;
+}
+
+/* A finger-sized grip around the line. */
+.swipe-divider::before { position: absolute; inset: 0 -1.2rem; content: ""; }
+
+.swipe-handle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0.15rem 0.6rem #45285740, 0 0 0 1px #45285726;
+  color: var(--berry);
+  translate: -50% -50%;
+}
+
+.swipe-handle svg {
+  width: 1.3rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.5;
+}
+
+.swipe-range:focus-visible ~ .swipe-divider .swipe-handle { outline: 3px solid #652b92; outline-offset: 2px; }
+.swipe[data-layout="side"] :is(.swipe-range, .swipe-divider) { display: none; }
+
+.swipe-facts {
+  width: 100%;
+  margin-top: 0.6rem;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.swipe-facts th { padding: 0 0.45rem; color: var(--muted); font-weight: 700; }
+/* Equal value columns keep the labels centered under a centered divider. */
+.swipe-facts td { width: 50%; font-weight: 800; }
+.swipe-facts td:first-child { text-align: end; }
+
+/* The pill grows outward so the number stays aligned with the rest of its column. */
+.swipe-facts .better {
+  margin-inline: -0.35rem;
+  padding: 0.05rem 0.35rem;
+  border-radius: 0.4rem;
+  background: var(--mint);
+  color: var(--teal);
+}
 
 /* How it works */
 
@@ -654,4 +798,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ticket-photo, .signal-bars i { animation: none !important; }
+  .swipe-pane img { transition: none; }
 }
