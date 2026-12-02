@@ -1,4 +1,4 @@
-import type { QrMatrix } from '../lib/index.js';
+import type { QrMatrix } from '../../sdk/src/index.js';
 import { qrDotLayout } from './print.js';
 import type { PrintWidth } from './settings.js';
 
@@ -33,7 +33,9 @@ export function toPng(canvas: HTMLCanvasElement): Promise<Blob> {
 
 const saveCounts = new Map<string, number>();
 
-export function nextOutputName(extension: 'png' | 'avif'): string {
+export type OutputExtension = 'png' | 'avif' | 'webp' | 'jpg';
+
+export function nextOutputName(extension: OutputExtension): string {
   const now = new Date();
   const pad = (part: number) => String(part).padStart(2, '0');
   const day = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;

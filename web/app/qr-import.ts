@@ -1,18 +1,25 @@
-import type { QrMatrix, QrReadResult } from '../lib/index.js';
+import type { DecodedImage, QrMatrix } from '../../sdk/src/index.js';
+import type { QrRead } from '../../sdk/src/read.js';
 import { byId } from './dom.js';
 import { translate, type Message } from './i18n.js';
+import { type Library, payloadOf } from './library.js';
 import { clipboardImage, readPhoto } from './photo-import.js';
-import { downloadFile, downloadPng, drawQr, nextOutputName, nextPngName, toPng } from './qr-output.js';
+import {
+  downloadFile, downloadPng, drawQr, nextOutputName, nextPngName, type OutputExtension, toPng,
+} from './qr-output.js';
 import type { PrintWidth, Settings } from './settings.js';
 import { connectViewer } from './viewer.js';
 
-type Library = typeof import('../lib/index.js');
-
 interface ReadResult {
   photo: Blob;
+  extension: OutputExtension;
   qr?: QrMatrix;
   png?: Blob;
 }
+
+const EXTENSION: Record<DecodedImage['mime'], OutputExtension> = {
+  'image/avif': 'avif', 'image/webp': 'webp', 'image/jpeg': 'jpg',
+};
 
 export function connectQrImport(
   getLibrary: () => Library | undefined,
@@ -116,22 +123,13 @@ export function connectQrImport(
     selectFile.focus();
   }
 
-  async function acceptQr(lib: Library, run: AbortController, { payload, ecLevel }: QrReadResult) {
-    // Extraction validates the entire QV payload before copying out the image.
-    const avif = await lib.extractImage(payload, run.signal);
-    run.signal.throwIfAborted();
-    let qr: QrMatrix | undefined;
-    let rescueError: Message | null = 'rescueNoLevel';
-    if (ecLevel) {
-      try {
-        qr = lib.payloadToQr(payload, ecLevel);
-        rescueError = null;
-      } catch {
-        rescueError = 'rescueFailed';
-      }
-    }
+  function showPhoto(image: DecodedImage, qr: QrMatrix | undefined, rescueError: Message | null) {
     stopScan();
-    result = { photo: new Blob([avif], { type: 'image/avif' }), qr };
+    result = {
+      photo: new Blob([image.file as Uint8Array<ArrayBuffer>], { type: image.mime }),
+      extension: EXTENSION[image.mime],
+      qr,
+    };
     viewer.show(result.photo);
     inputCard.hidden = true;
     resultCard.hidden = false;
@@ -139,6 +137,43 @@ export function connectQrImport(
     report(rescueError);
     byId('read-result-title').focus();
     void renderPng();
+  }
+
+  /** Binary QRs hold QV bytes; URL-mode QRs hold a link with QV in base42 after `#`. */
+  async function acceptQr(lib: Library, run: AbortController, read: QrRead) {
+    const found = payloadOf(lib, read);
+    if (!found) throw new Error('Not a Pix2QR code');
+    // Decoding validates the entire QV payload before it returns the image.
+    const { image } = await lib.decode(found.payload);
+    run.signal.throwIfAborted();
+    if (!image) throw new Error('No photo in the QR code');
+    let qr: QrMatrix | undefined;
+    let rescueError: Message | null = 'rescueNoLevel';
+    if (read.ecLevel) {
+      try {
+        qr = found.url ? lib.urlToQr(found.url, read.ecLevel) : lib.payloadToQr(found.payload, read.ecLevel);
+        rescueError = null;
+      } catch {
+        rescueError = 'rescueFailed';
+      }
+    }
+    showPhoto(image, qr, rescueError);
+  }
+
+  /** Show the photo of a URL-mode link. The link carries no correction level to rescue. */
+  async function showLink(text: string) {
+    const lib = getLibrary();
+    if (!lib) return;
+    const run = beginScan();
+    report('readingQr');
+    try {
+      const { image } = await lib.decode(text);
+      if (scan !== run) return;
+      if (!image) throw new Error('No photo in the link');
+      showPhoto(image, undefined, null);
+    } catch {
+      fail(run, 'readFailed');
+    }
   }
 
   async function readFile(image: File, lib: Library) {
@@ -258,7 +293,7 @@ export function connectQrImport(
     });
   }
   byId('save-photo').addEventListener('click', () => {
-    if (result) downloadFile(result.photo, nextOutputName('avif'));
+    if (result) downloadFile(result.photo, nextOutputName(result.extension));
   });
   saveQr.addEventListener('click', () => {
     if (result?.png) downloadPng(result.png);
@@ -290,7 +325,7 @@ export function connectQrImport(
   });
 
   return {
-    reset, localize, renderPng,
+    reset, localize, renderPng, showLink,
     enable() {
       controls.disabled = false;
       pasteBox.contentEditable = 'plaintext-only';

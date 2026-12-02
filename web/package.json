@@ -1,22 +1,17 @@
 {
-  "name": "pix2qr",
-  "version": "1.0.1",
+  "name": "pix2qr-web",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "license": "MIT",
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
-    "build:wasm": "RUSTFLAGS='-C link-arg=--allow-undefined' cargo build --locked --manifest-path ../core/Cargo.toml --target wasm32-unknown-unknown --release --target-dir .core-target",
     "build": "vite build",
     "test": "node tests/finish.test.mjs",
     "pretest:read": "npm run build",
     "test:read": "node tests/qr-read.test.mjs",
     "preview": "vite preview"
-  },
-  "dependencies": {
-    "@jsquash/avif": "2.1.1",
-    "zxing-wasm": "3.1.6"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

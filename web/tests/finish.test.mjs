@@ -10,6 +10,7 @@ const { outputFiles: [bundle] } = await build({
   stdin: {
     contents: `
       export { messages, translate } from './app/i18n.ts';
+      export { payloadOf } from './app/library.ts';
       export { printWidthMm, qrDotLayout } from './app/print.ts';
     `,
     resolveDir: fileURLToPath(web),
@@ -18,7 +19,7 @@ const { outputFiles: [bundle] } = await build({
   format: 'esm',
   write: false,
 });
-const { messages, translate, printWidthMm, qrDotLayout } = await import(
+const { messages, payloadOf, translate, printWidthMm, qrDotLayout } = await import(
   `data:text/javascript;base64,${Buffer.from(bundle.contents).toString('base64')}`
 );
 
@@ -38,6 +39,17 @@ test('both dictionaries cover every UI key and use the same substitutions', asyn
   }
   assert.equal(translate('ja', 'byteCount', { used: 5, max: 10 }), '5 / 10 バイト');
   assert.equal(translate('en', 'byteCount', { used: 5, max: 10 }), '5 / 10 bytes');
+});
+
+test('read QR codes dispatch on content: QV bytes as is, otherwise a Pix2QR link', () => {
+  const qv = Uint8Array.of(0x51, 0x56, 2);
+  const linked = Uint8Array.of(0x51, 0x56, 2, 3);
+  const lib = { urlToPayload: text => (text === 'https://app.test/#LINK' ? linked : null) };
+  assert.deepEqual(payloadOf(lib, { bytes: qv, text: 'QV\u0002' }), { payload: qv });
+  const url = 'https://app.test/#LINK';
+  assert.deepEqual(payloadOf(lib, { bytes: new TextEncoder().encode(url), text: url }),
+    { payload: linked, url });
+  assert.equal(payloadOf(lib, { bytes: new TextEncoder().encode('hello'), text: 'hello' }), null);
 });
 
 test('print layout uses printer DPI and preserves four quiet modules through QR version 40', () => {

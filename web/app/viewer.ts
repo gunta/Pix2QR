@@ -19,9 +19,10 @@ export function connectViewer(imageId: string, errorId: string) {
     url = undefined;
   };
   return {
-    show(avif: Blob | Uint8Array<ArrayBuffer>) {
+    show(photo: Blob | Uint8Array) {
       clear();
-      url = URL.createObjectURL(avif instanceof Blob ? avif : new Blob([avif], { type: 'image/avif' }));
+      url = URL.createObjectURL(photo instanceof Blob ? photo
+        : new Blob([photo as Uint8Array<ArrayBuffer>], { type: 'image/avif' }));
       image.src = url;
       image.hidden = false;
     },
