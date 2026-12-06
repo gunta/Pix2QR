@@ -5,6 +5,10 @@ import {
 } from './overlay.js';
 import { type EcLevel, isEcLevel, PAYLOAD_CAPACITY, payloadToQr, type QrMatrix, urlPayloadCapacity, urlToQr } from './qr.js';
 import { createWebGpuSpanRunner, type WebGpuSpanRunner } from './sr-webgpu.js';
+import {
+  buildQvImagePayload, decodeSvgFormat6, fitSvgImage, minifySvg, packSvgFormat6,
+  SVG_FORMAT, type SvgMode, type SvgPackOptions,
+} from './svg-encode.js';
 import { payloadToUrl, urlToPayload } from './url.js';
 import { compileWasm, wasmBytes, type WasmSource } from './wasm-source.js';
 
@@ -18,6 +22,7 @@ export {
 export { ICON_ID, ICON_NAMES, type IconName } from './overlay-icons.js';
 export { maxBytesFor, PAYLOAD_CAPACITY, payloadToQr, type PrintBudget, type PrintSpec, urlToQr } from './qr.js';
 export { payloadToUrl, urlToPayload } from './url.js';
+export { decodeSvgFormat6, minifySvg, packSvgFormat6, SVG_FORMAT, type SvgMode, type SvgPackOptions } from './svg-encode.js';
 export type { Chroma, ImageMime } from './engine.js';
 export type { EcLevel, QrMatrix } from './qr.js';
 export type { WasmSource } from './wasm-source.js';
@@ -62,20 +67,46 @@ export interface EncodeOptions {
    * the combined payload still fits within maxBytes / url / QR capacity.
    */
   overlay?: OverlayLayout | Uint8Array;
+  /**
+   * Encode as pure SVG-Only + gradients/filters (QV IMAGE format 6, zero raster).
+   * When combined with `overlay`, real <text>, icons and routes are embedded
+   * directly inside the standalone <svg>.
+   */
+  svgOnly?: boolean;
+  /** SVG-only generator mode: 'auto' (default), 'trace' (crisp vector regions), or 'primitives' (blurred shapes). */
+  svgMode?: SvgMode;
+  signal?: AbortSignal;
+}
+
+export interface EncodeSvgOptions {
+  /** Default 'M'. */
+  ecLevel?: EcLevel;
+  /** Default 'balanced'. */
+  effort?: Effort;
+  /** Set for a URL-mode QR: `${url}#${base42(payload)}`. */
+  url?: string;
+  /** Cap on the QV payload in bytes, below the QR capacity. */
+  maxBytes?: number;
+  /** 'auto' (default), 'trace', or 'primitives'. */
+  mode?: SvgMode;
+  /** Optional real <text>, icons, and routes embedded directly inside the standalone <svg>. */
+  overlay?: OverlayLayout;
+  /** Optional custom raw-DEFLATE compressor (e.g., Zopfli in offline Node tooling). */
+  deflateRaw?: (bytes: Uint8Array) => Uint8Array | Promise<Uint8Array>;
   signal?: AbortSignal;
 }
 
 export interface EncodedImage {
-  /** QV IMAGE format byte: 4 = bare AV1 still, 5 = VVC still. */
+  /** QV IMAGE format byte: 4 = bare AV1 still, 5 = VVC still, 6 = compressed SVG. */
   format: number;
   /** What is stored in the QR. */
   bytes: Uint8Array;
   width: number;
   height: number;
   chroma: Chroma;
-  /** Format 4: libaom quantizer, 0 to 63. Format 5: VVC QP in quarter steps, 0 to 252. */
+  /** Format 4: libaom quantizer, 0 to 63. Format 5: VVC QP in quarter steps, 0 to 252. Format 6: shape/filter count. */
   quantizer: number;
-  /** SSIMULACRA2 of the reconstruction against the reference. */
+  /** SSIMULACRA2 of the reconstruction against the reference (or quality proxy for format 6). */
   score: number;
 }
 
@@ -87,6 +118,8 @@ export interface EncodeResult {
   avif?: Uint8Array;
   /** Format 5: the decoded picture (no browser decodes VVC). */
   rgba?: Rgba;
+  /** Format 6: standalone minified SVG markup. */
+  svg?: string;
   /** Parsed Layered SVG overlay when options.overlay was supplied. */
   overlay?: ParsedOverlay;
   qr: QrMatrix;
@@ -95,15 +128,17 @@ export interface EncodeResult {
 }
 
 export interface DecodedImage {
-  /** 2 JPEG, 1 WebP, 3 AVIF, 4 AV1, 5 VVC. */
+  /** 2 JPEG, 1 WebP, 3 AVIF, 4 AV1, 5 VVC, 6 SVG. */
   format: number;
   /** Undefined for format 5. */
   mime?: ImageMime;
-  /** Displayable file (AV1 rewrapped as AVIF); format 5: the stored bytes. */
+  /** Displayable file (AV1 rewrapped as AVIF, SVG inflated as UTF-8); format 5: the stored bytes. */
   file: Uint8Array;
   /** Format 5: the decoded picture. */
   rgba?: Rgba;
-  /** Known for formats 3, 4 and 5. */
+  /** Format 6: the decompressed UTF-8 SVG markup. */
+  svg?: string;
+  /** Known for formats 3, 4, 5 and (when viewBox is present) 6. */
   width?: number;
   height?: number;
 }
@@ -191,8 +226,19 @@ function validateRgba({ data, width, height }: Rgba): void {
   }
 }
 
-/** Fit an RGBA image into one QR: the best-scoring AV1 (or, at max and exhaustive, VVC) still within the budget. */
+/** Fit an RGBA image into one QR: AV1/VVC still, or pure SVG-Only (Format 6) when `svgOnly: true`. */
 export async function encode(rgba: Rgba, options: EncodeOptions = {}): Promise<EncodeResult> {
+  if (options.svgOnly) {
+    return encodeSvg(rgba, {
+      ecLevel: options.ecLevel,
+      effort: options.effort,
+      url: options.url,
+      maxBytes: options.maxBytes,
+      mode: options.svgMode,
+      overlay: options.overlay instanceof Uint8Array ? undefined : options.overlay,
+      signal: options.signal,
+    });
+  }
   const { ecLevel = 'M', grayscale = false, effort = 'balanced', maxEdge = 384, url, maxBytes, overlay, signal } = options;
   const vvc = (options.vvc ?? true) && VVC_EFFORTS.has(effort);
   signal?.throwIfAborted();
@@ -258,6 +304,49 @@ export async function encode(rgba: Rgba, options: EncodeOptions = {}): Promise<E
   };
 }
 
+/**
+ * Fit an RGBA image into a pure SVG-Only QR code (QV IMAGE Format 6: gradients,
+ * <feGaussianBlur> filters, Lab K-means vector tracing, optional real <text>/icons/routes,
+ * SVG micro-minimization, and raw DEFLATE). Zero raster <image> and zero WASM decoder needed.
+ */
+export async function encodeSvg(rgba: Rgba, options: EncodeSvgOptions = {}): Promise<EncodeResult> {
+  const { ecLevel = 'M', effort = 'balanced', url, maxBytes, mode = 'auto', overlay, deflateRaw, signal } = options;
+  signal?.throwIfAborted();
+  validateRgba(rgba);
+  if (!isEcLevel(ecLevel)) throw new RangeError(`Unknown error correction level ${ecLevel}`);
+  if (!Object.hasOwn(EFFORT, effort)) throw new RangeError(`Unknown effort ${effort}`);
+  const urlCapacity = url === undefined ? Infinity : urlPayloadCapacity(url, ecLevel);
+  if (url !== undefined && urlCapacity <= IMAGE_OVERHEAD) {
+    throw new RangeError('The URL leaves no room for a photo');
+  }
+  if (maxBytes !== undefined && (!Number.isInteger(maxBytes) || maxBytes <= IMAGE_OVERHEAD)) {
+    throw new RangeError(`maxBytes must be an integer above ${IMAGE_OVERHEAD}`);
+  }
+  const baseLimit = Math.min(urlCapacity, maxBytes ?? Infinity);
+  const payloadCap = Number.isFinite(baseLimit) ? baseLimit : PAYLOAD_CAPACITY[ecLevel];
+  const maxImageBytes = payloadCap - IMAGE_OVERHEAD;
+
+  const fitted = await fitSvgImage(rgba, { maxImageBytes, mode, effort, overlay, deflateRaw, signal });
+  const payload = buildQvImagePayload(SVG_FORMAT, fitted.bytes);
+  const text = url === undefined ? undefined : payloadToUrl(payload, url);
+  signal?.throwIfAborted();
+  return {
+    payload,
+    image: {
+      format: SVG_FORMAT,
+      bytes: fitted.bytes,
+      width: fitted.width,
+      height: fitted.height,
+      chroma: '444',
+      quantizer: fitted.shapeCount,
+      score: fitted.score,
+    },
+    svg: fitted.svg,
+    qr: text === undefined ? payloadToQr(payload, ecLevel) : urlToQr(text, ecLevel),
+    ...(text === undefined ? {} : { text }),
+  };
+}
+
 /** Bytes = QV payload. String = URL-mode QR text or any URL whose fragment is base42 QV. */
 export async function decode(input: Uint8Array | string): Promise<Decoded> {
   const payload = typeof input === 'string' ? urlToPayload(input) : input;
@@ -266,6 +355,15 @@ export async function decode(input: Uint8Array | string): Promise<Decoded> {
   const { version, sections } = core.inspect(payload);
   const image = core.imageFile(payload);
   if (image?.format === VVC_FORMAT) image.rgba = await decodeVvc(image.file);
+  if (image?.format === SVG_FORMAT) {
+    const decoded = await decodeSvgFormat6(image.file);
+    image.file = decoded.file;
+    image.svg = decoded.svg;
+    if (decoded.width !== undefined && decoded.height !== undefined) {
+      image.width = decoded.width;
+      image.height = decoded.height;
+    }
+  }
   const overlaySection = findQvSection(payload, SECTION_OVERLAY);
   const overlay = overlaySection ? (await parseOverlay(overlaySection)) ?? undefined : undefined;
   return {

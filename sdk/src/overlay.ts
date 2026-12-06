@@ -340,15 +340,15 @@ async function streamTransform(
   return out;
 }
 
-async function deflateRawAsync(bytes: Uint8Array): Promise<Uint8Array> {
+export async function deflateRawAsync(bytes: Uint8Array): Promise<Uint8Array> {
   return streamTransform(bytes, new CompressionStream('deflate-raw') as unknown as TransformStream<Uint8Array, Uint8Array>);
 }
 
-async function inflateRawAsync(bytes: Uint8Array): Promise<Uint8Array> {
+export async function inflateRawAsync(bytes: Uint8Array, maxBytes = MAX_INFLATED_BYTES): Promise<Uint8Array> {
   return streamTransform(
     bytes,
     new DecompressionStream('deflate-raw') as unknown as TransformStream<Uint8Array, Uint8Array>,
-    MAX_INFLATED_BYTES,
+    maxBytes,
   );
 }
 

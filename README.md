@@ -1,9 +1,16 @@
-# Pix2QR
+# Pix2QR-G
 
 **写真そのものを、QRコードの中に記録する。**
 
-Pix2QR は、写真（静止画）を QR コードに格納し、読み取ればネットワーク
-なしでその場で表示できるアプリ／フォーマットです。
+> **Pix2QR-G (G Productions Edition)** — [tanep3/Pix2QR](https://github.com/tanep3/Pix2QR)（Tane Channel Technology）をベースにした、G Productions（[@gunta](https://github.com/gunta)）による超高圧縮・実験的フォークです。共通フォーマット「QV」との互換性を保ったまま、以下の独自拡張を搭載しています：
+>
+> - **VVC Format-5+4 エンジン**（10-bit H.266/VVC パラメータセット省略＋YCgCo / Catmull-Rom 探索、`p2q_vvc.wasm` / `p2q_vvdec.wasm`）
+> - **Layered SVG v2**（QV セクション `0x04 v1`：鮮明な文字・32種アイコン・経路矢印＋背景自動インペイント＋対話エディタ＋`.svg` 出力）
+> - **SPAN-ch48 ×4 AI 高解像度化**（WebGPU WGSL / Rust WASM SIMD128、外部ランタイム不要・0.81 MB gz・完全オフライン）
+> - **SVG-Only + フィルタ圧縮**（QV Format 6：グラデーション・`<feGaussianBlur>`・ベクターパス＋SVG 最小化＋raw DEFLATE による純粋な `.svg` 出力）
+> - **M02S 用紙余白クワイエットゾーン**（容量 +183 B）
+
+Pix2QR-G は、写真やイラスト（ChatGPT 画像・地図・案内カード等）を QR コードに格納し、読み取ればネットワークなしでその場で表示できるアプリ／フォーマットです。
 
 リンクでもサムネイルの URL でもありません。QR の中に入っているのは
 写真そのものです。

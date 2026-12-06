@@ -23,7 +23,7 @@ interface ReadResult {
 }
 
 const EXTENSION: Record<ImageMime, OutputExtension> = {
-  'image/avif': 'avif', 'image/webp': 'webp', 'image/jpeg': 'jpg',
+  'image/avif': 'avif', 'image/webp': 'webp', 'image/jpeg': 'jpg', 'image/svg+xml': 'svg',
 };
 
 export function connectQrImport(
@@ -165,7 +165,7 @@ export function connectQrImport(
     stopScan();
     result = { photo, extension, rasterBlob, rgba: image.rgba, overlay, qr, enhanced: false };
     enhanceDetail.disabled = false;
-    enhanceDetail.hidden = false;
+    enhanceDetail.hidden = image.format === 6;
     if (svg) viewer.showSvg(svg);
     else viewer.show(result.photo);
     inputCard.hidden = true;

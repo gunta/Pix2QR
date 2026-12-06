@@ -218,6 +218,12 @@ fn image_file(image: qv::ImageSection<'_>) -> Result<(Cow<'_, [u8]>, PxImageInfo
             (Cow::Borrowed(image.data), info(size))
         }
         qv::IMAGE_FORMAT_WEBP | qv::IMAGE_FORMAT_JPEG => (Cow::Borrowed(image.data), info((0, 0))),
+        qv::IMAGE_FORMAT_SVG => {
+            if image.data.len() < 2 || (image.data[0] & !3) != 0 {
+                return Err(Error::Malformed("svg image header"));
+            }
+            (Cow::Borrowed(image.data), info((0, 0)))
+        }
         _ => return Err(Error::Malformed("unknown image format")),
     })
 }
@@ -815,6 +821,30 @@ mod tests {
         assert_eq!((info.format, info.width, info.height), (qv::IMAGE_FORMAT_VVC, 98, 142));
         assert_eq!(
             image_file_of(&image_payload(qv::IMAGE_FORMAT_VVC, &still[..5])),
+            Err(PxStatus::Malformed)
+        );
+    }
+
+    #[test]
+    fn svg_image_file_is_returned_as_stored_and_validates_flag_byte() {
+        let raw_svg = b"\x00<svg viewBox='0 0 10 10'/>";
+        let (file, info) = image_file_of(&image_payload(qv::IMAGE_FORMAT_SVG, raw_svg)).unwrap();
+        assert_eq!(file, raw_svg);
+        assert_eq!((info.format, info.width, info.height), (qv::IMAGE_FORMAT_SVG, 0, 0));
+        let deflated = [1u8, 0x78, 0x9c];
+        let (file, info) = image_file_of(&image_payload(qv::IMAGE_FORMAT_SVG, &deflated)).unwrap();
+        assert_eq!(file, deflated);
+        assert_eq!(info.format, qv::IMAGE_FORMAT_SVG);
+        assert_eq!(
+            image_file_of(&image_payload(qv::IMAGE_FORMAT_SVG, &[0])),
+            Err(PxStatus::Malformed)
+        );
+        assert_eq!(
+            image_file_of(&image_payload(qv::IMAGE_FORMAT_SVG, &[3, 0x78, 0x9c])).unwrap().1.format,
+            qv::IMAGE_FORMAT_SVG
+        );
+        assert_eq!(
+            image_file_of(&image_payload(qv::IMAGE_FORMAT_SVG, &[4, b'<'])),
             Err(PxStatus::Malformed)
         );
     }

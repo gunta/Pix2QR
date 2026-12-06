@@ -6,7 +6,7 @@ import { connectOverlayEditor } from './overlay-editor.js';
 import { connectPhotoImport, readPhoto, SOURCE_EDGE } from './photo-import.js';
 import { cameraReadable, connectPrint } from './print.js';
 import { connectQrImport } from './qr-import.js';
-import { blobToDataUrl, downloadPng, drawQr, nextPngName, rgbaToPng, toPng } from './qr-output.js';
+import { blobToDataUrl, downloadFile, downloadPng, drawQr, nextOutputName, nextPngName, rgbaToPng, toPng } from './qr-output.js';
 import { connectSettings } from './settings.js';
 import { connectViewer } from './viewer.js';
 import './style.css';
@@ -27,10 +27,11 @@ interface Result {
     url: boolean;
   };
   png?: Blob;
+  svgBlob?: Blob;
 }
 
 const CHROMA_LABEL: Record<Chroma, string> = { 420: '4:2:0', 444: '4:4:4', 400: '4:0:0' };
-const CODEC_LABEL: Record<number, string> = { 4: 'AV1', 5: 'VVC' };
+const CODEC_LABEL: Record<number, string> = { 4: 'AV1', 5: 'VVC', 6: 'SVG' };
 
 const tabs = {
   create: byId<HTMLButtonElement>('create-tab'),
@@ -46,6 +47,7 @@ const resultTitle = byId('result-title');
 const capacity = byId<HTMLMeterElement>('capacity');
 const canvas = byId<HTMLCanvasElement>('qr');
 const save = byId<HTMLButtonElement>('save');
+const saveSvg = byId<HTMLButtonElement>('save-svg');
 const share = byId<HTMLButtonElement>('share');
 const copy = byId<HTMLButtonElement>('copy');
 const print = byId<HTMLButtonElement>('print');
@@ -133,6 +135,7 @@ async function renderPng() {
   const width = settings.printWidth;
   current.png = undefined;
   enableExports(false);
+  saveSvg.hidden = true;
   print.disabled = true;
 
   try {
@@ -158,6 +161,7 @@ function reset() {
   canvas.width = 0;
   canvas.height = 0;
   enableExports(false);
+  saveSvg.hidden = true;
   print.disabled = true;
   progress.hidden = true;
   resultCard.hidden = true;
@@ -193,10 +197,19 @@ for (const name of ['create', 'read'] as const) {
   });
 }
 
-async function showResult({ qr, image, avif, rgba, overlay, payload, text }: EncodeResult, lib: Library, quietZone: number) {
+async function showResult({ qr, image, avif, rgba, svg, overlay, payload, text }: EncodeResult, lib: Library, quietZone: number) {
   const rasterBlob = avif
     ? new Blob([avif as Uint8Array<ArrayBuffer>], { type: 'image/avif' })
     : (rgba ? await rgbaToPng(rgba) : undefined);
+  let svgBlob: Blob | undefined;
+  let mountedSvg: SVGSVGElement | undefined;
+  if (svg) {
+    svgBlob = new Blob([svg], { type: 'image/svg+xml' });
+  } else if (overlay && rasterBlob) {
+    const imageUrl = await blobToDataUrl(rasterBlob);
+    mountedSvg = lib.renderOverlaySvg(overlay, { imageUrl, width: image.width, height: image.height });
+    svgBlob = lib.overlaySvgToBlob(mountedSvg);
+  }
   result = {
     qr,
     quietZone,
@@ -204,12 +217,15 @@ async function showResult({ qr, image, avif, rgba, overlay, payload, text }: Enc
       format: image.format, width: image.width, height: image.height, chroma: image.chroma, score: image.score,
       payloadBytes: payload.length, capacity: budget, url: text !== undefined,
     },
+    svgBlob,
   };
   progress.hidden = true;
   resultCard.hidden = false;
-  if (overlay && rasterBlob) {
-    const imageUrl = await blobToDataUrl(rasterBlob);
-    viewer.showSvg(lib.renderOverlaySvg(overlay, { imageUrl, width: image.width, height: image.height }));
+  saveSvg.hidden = !svgBlob;
+  if (mountedSvg) {
+    viewer.showSvg(mountedSvg);
+  } else if (svgBlob) {
+    viewer.show(svgBlob);
   } else if (rasterBlob) {
     viewer.show(rasterBlob);
   }
@@ -257,7 +273,7 @@ async function encodeSource(source: Blob | Rgba, lib: Library) {
 async function runEncode(photo: Rgba, lib: Library, overlay?: OverlayLayout, existing?: AbortController) {
   const controller = existing ?? new AbortController();
   job = controller;
-  const { urlMode, effort, vvc, paperMargin, grayscale, ecLevel, printWidth } = settings;
+  const { urlMode, svgOnly, effort, vvc, paperMargin, grayscale, ecLevel, printWidth } = settings;
   const url = urlMode ? appUrl() : undefined;
   const print = cameraReadable(printWidth, paperMargin);
   // Phones read a printed code by module size, so the print width sets the budget.
@@ -269,7 +285,7 @@ async function runEncode(photo: Rgba, lib: Library, overlay?: OverlayLayout, exi
   showStatus('encoding');
   // This handler releases the input as soon as the worker has its copy.
   void finishEncoding(lib.encodeInWorker(photo, {
-    grayscale, ecLevel, effort, vvc, url, maxBytes, overlay, signal: controller.signal,
+    grayscale, ecLevel, effort, vvc, url, maxBytes, overlay, svgOnly, signal: controller.signal,
   }), controller, lib, print.quietZoneModules);
 }
 
@@ -310,6 +326,10 @@ window.addEventListener('pagehide', () => {
 
 save.addEventListener('click', () => {
   if (result?.png) downloadPng(result.png);
+});
+
+saveSvg.addEventListener('click', () => {
+  if (result?.svgBlob) downloadFile(result.svgBlob, nextOutputName('svg'));
 });
 
 print.addEventListener('click', () => {

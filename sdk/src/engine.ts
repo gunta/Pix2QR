@@ -23,7 +23,7 @@ export class CoreError extends Error {
 }
 
 export type Chroma = '420' | '444' | '400';
-export type ImageMime = 'image/avif' | 'image/webp' | 'image/jpeg';
+export type ImageMime = 'image/avif' | 'image/webp' | 'image/jpeg' | 'image/svg+xml';
 
 export interface CoreEncodeOptions {
   ecLevel: number;
@@ -50,6 +50,8 @@ export interface CoreImageFile {
   format: number;
   /** Format 5, filled in by the SDK. */
   rgba?: { data: Uint8Array | Uint8ClampedArray; width: number; height: number };
+  /** Format 6 (SVG-only): decompressed UTF-8 SVG markup, filled in by the SDK. */
+  svg?: string;
   /** Undefined for format 5, which no browser displays; decode it with decodeVvc. */
   mime?: ImageMime;
   file: Uint8Array<ArrayBuffer>;
@@ -100,7 +102,9 @@ const SECTION_BYTES = 8; // u8 kind, size_t value_len
 const SIZE_BYTES = 4;
 const CODEC_VVC = 2; // PxEncodeOptions.codecs bit
 const CHROMA: Chroma[] = ['420', '400', '444']; // core chroma byte order
-const MIME: Record<number, ImageMime> = { 1: 'image/webp', 2: 'image/jpeg', 3: 'image/avif', 4: 'image/avif' };
+const MIME: Record<number, ImageMime> = {
+  1: 'image/webp', 2: 'image/jpeg', 3: 'image/avif', 4: 'image/avif', 6: 'image/svg+xml',
+};
 
 const bytes = (memory: WebAssembly.Memory, at: number, length: number) =>
   new Uint8Array(memory.buffer, at, length);

@@ -12,6 +12,8 @@ pub const IMAGE_FORMAT_AVIF: u8 = 3;
 pub const IMAGE_FORMAT_AV1: u8 = 4;
 /// VVC still without parameter sets (`crate::vvc`), written by Pix2QR 2.1.
 pub const IMAGE_FORMAT_VVC: u8 = 5;
+/// Compressed minified SVG (`flag byte` + raw-DEFLATE or UTF-8 `<svg>`), written by SVG-only mode.
+pub const IMAGE_FORMAT_SVG: u8 = 6;
 
 const MAGIC: [u8; 2] = *b"QV";
 const HEADER_LEN: usize = 3;

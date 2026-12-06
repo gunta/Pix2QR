@@ -1,16 +1,16 @@
-# Pix2QR SDK API v2.0.0
+# Pix2QR-G SDK API v2.0.0
 
-写真を 1 個の QR コードに収める SDK です。npm パッケージ名は `pix2qr`
+写真を 1 個の QR コードに収める SDK です（**Pix2QR-G by G Productions** — [tanep3/Pix2QR](https://github.com/tanep3/Pix2QR) フォーク）。npm パッケージ名は `pix2qr`
 （ESM のみ、型定義つき）で、同じファイルを GitHub Pages の版付き URL
-`https://tanep3.github.io/Pix2QR/lib/v2.0.0/` でも配っています。
+`https://gunta.github.io/Pix2QR/lib/v2.0.0/` でも配っています。
 ブラウザ、Web Worker、Node 20 以降、Deno、Bun、Cloudflare Workers で
 同じ API が動きます。生成とデコードの経路は DOM を使いません。
 
 | 入口 | 中身 |
 | --- | --- |
-| `pix2qr` | `init`、`encode`、`decode`、URL 形式、QR 行列の生成、`PAYLOAD_CAPACITY`、`maxBytesFor` |
+| `pix2qr` | `init`、`encode`、`encodeSvg`、`decode`、`upscaleSr`、`packOverlay`、`parseOverlay`、URL 形式、QR 行列の生成、`PAYLOAD_CAPACITY`、`maxBytesFor` |
 | `pix2qr/read` | `readQr`：画像の RGBA から QR の中身を読む（zxing-wasm） |
-| `pix2qr/browser` | `encodeInWorker`：`encode` を専用 Worker で実行、`createQrReader`：カメラ用の読取セッション |
+| `pix2qr/browser` | `encodeInWorker`、`createQrReader`、`renderOverlaySvg`、`overlaySvgToBlob` |
 
 ## 写真を QR にする
 
@@ -77,6 +77,9 @@ await init({ core, av1 });
 | `url` | 指定すると URL 形式の QR を作る：`${url}#${base42(payload)}` |
 | `maxBytes` | QV ペイロードの上限バイト数。小さくすると QR のバージョンが下がり、印刷したときの 1 モジュールが大きくなって読み取りやすくなる（例：`1400`）。`url` と併用すると小さい方の上限が効く |
 | `vvc` | `max`・`exhaustive` で VVC（形式 5）も探索する。既定は `true`（`fast`・`balanced` では無効）。地図や文字入り画像で大きく伸びるが、表示に `p2q_vvdec.wasm` が必要。2.0 互換 QR を作る場合は `false` |
+| `overlay` | Layered SVG v2 オーバーレイ（QV セクション `0x04`：`OverlayLayout` またはパック済みバイト列）。鮮明な `<text>`・32種アイコン・経路矢印を重ね、容量を背景画像から自動差し引きする（詳細：[overlay-format.md](overlay-format.md)） |
+| `svgOnly` | `true` で純粋な SVG のみ＋グラデーション・`<feGaussianBlur>` フィルタ（QV 形式 6、`encodeSvg` へ委譲）で出力する。WASM デコーダ不要 |
+| `svgMode` | `svgOnly` 時の生成方式：`'auto'`（既定）・`'trace'`（領域トレース）・`'primitives'`（ぼかしプリミティブ） |
 | `signal` | `AbortSignal`。開始前と終了後に確認する（途中で止めたい場合は `encodeInWorker`） |
 
 `effort` は仕上げの符号化の速度と、仕上げ直す候補の数を決めます。
@@ -92,6 +95,8 @@ exhaustive は全候補を仕上げ直します（高負荷の機械で中央値
 | `image` | `{ format, bytes, width, height, chroma, quantizer, score }`。`format` は 4（AV1）または 5（VVC）、`bytes` は QR に入る画像データ、`chroma` は `'420' \| '444' \| '400'`、`quantizer` は AV1 で 0〜63／VVC で 0〜252（0.25 刻み QP）、`score` は SSIMULACRA2 |
 | `avif` | 形式 4（AV1）のとき、`<img>`・`Blob`・ファイル保存にそのまま使える AVIF |
 | `rgba` | 形式 5（VVC）のとき、デコード済みの `{ data, width, height }`（ブラウザに VVC 表示機能がないため） |
+| `svg` | 形式 6（SVG-Only）のとき、スタンドアロンでそのまま表示・保存できる UTF-8 SVG 文字列 |
+| `overlay` | `options.overlay` を指定したときの展開済み `ParsedOverlay` |
 | `qr` | 描画用の `QrMatrix`。URL 形式なら URL の QR、そうでなければバイトモードの QR |
 | `text` | URL 形式の QR の文字列（`url` を指定したときだけ） |
 
@@ -110,14 +115,21 @@ interface Decoded {
   version: number;
   sections: Array<{ type: number; length: number }>;
   image?: {
-    format: number;                                  // 1 WebP、2 JPEG、3 AVIF、4 AV1、5 VVC
-    mime?: 'image/avif' | 'image/webp' | 'image/jpeg'; // 形式 5 は未定義
-    file: Uint8Array;                                // 表示できるファイル（AV1 は AVIF に包み直す；形式 5 は格納バイト）
+    format: number;                                  // 1 WebP、2 JPEG、3 AVIF、4 AV1、5 VVC、6 SVG
+    mime?: 'image/avif' | 'image/webp' | 'image/jpeg' | 'image/svg+xml'; // 形式 5 は未定義
+    file: Uint8Array;                                // 表示できるファイル（AV1 は AVIF、SVG は UTF-8 展開済み；形式 5 は格納バイト）
     rgba?: { data: Uint8Array | Uint8ClampedArray; width: number; height: number }; // 形式 5 のデコード結果
-    width?: number; height?: number;                 // 形式 3・4・5 で分かる
+    svg?: string;                                    // 形式 6 の展開済み SVG 文字列
+    width?: number; height?: number;                 // 形式 3・4・5・6 で分かる
   };
+  overlay?: ParsedOverlay;                           // QV セクション 0x04（Layered SVG v2）がある場合
 }
 ```
+
+### `encodeSvg(rgba, options?)` & `upscaleSr(rgba, options?)`
+
+- `encodeSvg(rgba, { ecLevel, effort, url, maxBytes, mode, overlay, deflateRaw, signal })` はラスター `<image>` を一切使わずに、グラデーション・`<feGaussianBlur>`・CIE Lab K-means 領域トレース・任意のリアル `<text>`/アイコン/経路・SVG 最小化・raw DEFLATE により QV 形式 6 の QR を生成します。
+- `upscaleSr(rgba, { preferWebGpu })` は外部ランタイム不要の融合 `SPAN-ch48 ×4`（0.81 MB gz）を遅延読み込みし、WebGPU WGSL または `pix2qr_core.wasm` 内の WASM SIMD128 で画像を 4 倍に高解像度化します。
 
 バイト列は QV ペイロードとして、文字列は URL 形式の QR の文字列（または
 `#` 以降が base42 の QV である任意の URL）として扱います。QV v2 の構造を

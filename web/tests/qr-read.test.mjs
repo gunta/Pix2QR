@@ -86,12 +86,36 @@ test('a format-5 VVC URL-mode QR prints, reads back and decodes to identical pix
     `${image.width}x${image.height}, SSIMULACRA2 ${generated.image.score.toFixed(2)}`);
 });
 
+test('a format-6 SVG-only URL-mode QR prints, reads back and decodes to identical SVG', async () => {
+  const generated = await lib.encodeSvg(photo, {
+    ecLevel: 'M',
+    effort: 'fast',
+    mode: 'trace',
+    maxBytes: 1192,
+    url: APP_URL,
+    overlay: {
+      runs: [{ text: '花火大会', box: [0.2, 0.05, 0.6, 0.12], rgb: [255, 255, 255], weight: 800 }],
+    },
+  });
+  assert.equal(generated.image.format, 6);
+  assert.ok(generated.svg?.includes('花火大会'));
+  const read = await readQr(renderPixels(generated.qr, 576));
+  assert.equal(read.text, generated.text);
+  const { payload, image } = await lib.decode(new URL(read.text).href);
+  assert.deepEqual(payload, generated.payload);
+  assert.equal(image.format, 6);
+  assert.equal(image.mime, 'image/svg+xml');
+  assert.equal(image.svg, generated.svg);
+  console.log(`SVG format 6 URL mode: QR v${generated.qr.version}, ${payload.length} B, ` +
+    `${generated.svg.length} B raw SVG`);
+});
+
 test('the service worker precaches the whole library for offline links', async () => {
   const source = await readFile(new URL('sw.js', site), 'utf8');
   // The build inlines the precache list as a JSON array of site-relative paths.
   const assets = JSON.parse(source.match(/\[("[^\]]*")\]/)[0]);
   for (const name of ['index.js', 'browser.js', 'read.js', 'encode-worker.js', 'read-worker.js',
-    'pix2qr_core.wasm', 'p2q_av1.wasm', 'p2q_vvc.wasm', 'p2q_vvdec.wasm', 'zxing_reader.wasm']) {
+    'pix2qr_core.wasm', 'p2q_av1.wasm', 'p2q_vvc.wasm', 'p2q_vvdec.wasm', 'span_ch48_x4.f16', 'zxing_reader.wasm']) {
     assert.ok(assets.includes(`lib/v${version}/${name}`), name);
   }
   assert.ok(assets.includes('index.html'));

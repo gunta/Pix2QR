@@ -11,6 +11,8 @@ export interface Settings {
   urlMode: boolean;
   /** Open the interactive Layered SVG v2 editor (sharp text, icons, routes) before encoding. */
   layeredEditor: boolean;
+  /** Encode as pure SVG-Only + gradients/filters (QV format 6, zero raster). */
+  svgOnly: boolean;
   /** Compression effort: balanced (AV1), max or exhaustive (AV1 + VVC). */
   effort: Effort;
   /** Allow VVC (format 5) at max/exhaustive for higher quality on maps and text. */
@@ -32,7 +34,7 @@ export function loadSettings(): Settings {
     // Storage may be unavailable, or contain an older or malformed value.
   }
 
-  const { language, printWidth, urlMode, layeredEditor, effort, vvc, paperMargin, grayscale, ecLevel } = saved;
+  const { language, printWidth, urlMode, layeredEditor, svgOnly, effort, vvc, paperMargin, grayscale, ecLevel } = saved;
   const preferred = navigator.languages.find(locale => /^(ja|en)(-|$)/i.test(locale));
   return {
     language: language === 'ja' || language === 'en' ? language
@@ -40,6 +42,7 @@ export function loadSettings(): Settings {
     printWidth: printWidth === 384 ? 384 : 576,
     urlMode: urlMode === true,
     layeredEditor: layeredEditor === true,
+    svgOnly: svgOnly === true,
     effort: effort === 'fast' || effort === 'max' || effort === 'exhaustive' ? effort : 'balanced',
     vvc: vvc !== false,
     paperMargin: paperMargin === true,
@@ -54,6 +57,7 @@ export function connectSettings(onChange: (settings: Settings) => void): Setting
   const printWidth = byId<HTMLSelectElement>('print-width');
   const urlMode = byId<HTMLInputElement>('url-mode');
   const layeredEditor = byId<HTMLInputElement>('layered-editor');
+  const svgOnly = byId<HTMLInputElement>('svg-only');
   const effort = byId<HTMLSelectElement>('effort');
   const vvc = byId<HTMLInputElement>('vvc-mode');
   const paperMargin = byId<HTMLInputElement>('paper-margin');
@@ -64,6 +68,7 @@ export function connectSettings(onChange: (settings: Settings) => void): Setting
   printWidth.value = String(settings.printWidth);
   urlMode.checked = settings.urlMode;
   layeredEditor.checked = settings.layeredEditor;
+  svgOnly.checked = settings.svgOnly;
   effort.value = settings.effort;
   vvc.checked = settings.vvc;
   paperMargin.checked = settings.paperMargin;
@@ -76,6 +81,7 @@ export function connectSettings(onChange: (settings: Settings) => void): Setting
       printWidth: Number(printWidth.value) as PrintWidth,
       urlMode: urlMode.checked,
       layeredEditor: layeredEditor.checked,
+      svgOnly: svgOnly.checked,
       effort: effort.value as Effort,
       vvc: vvc.checked,
       paperMargin: paperMargin.checked,

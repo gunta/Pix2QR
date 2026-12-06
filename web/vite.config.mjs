@@ -31,7 +31,7 @@ export default defineConfig(({ isPreview }) => ({
     apply: 'build',
     async writeBundle({ dir }, bundle) {
       const libraryAssets = (await readdir(join(dir, libraryDir)))
-        .filter(name => /\.(js|wasm)$/.test(name))
+        .filter(name => /\.(js|wasm|f16)$/.test(name))
         .map(name => `${libraryDir}/${name}`);
       const assets = [
         ...Object.keys(bundle).filter(name => /\.(html|js|css)$/.test(name)),
