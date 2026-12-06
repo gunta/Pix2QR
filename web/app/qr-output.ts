@@ -1,9 +1,9 @@
-import type { QrMatrix } from '../../sdk/src/index.js';
+import type { QrMatrix, Rgba } from '../../sdk/src/index.js';
 import { qrDotLayout } from './print.js';
 import type { PrintWidth } from './settings.js';
 
-export function drawQr(canvas: HTMLCanvasElement, matrix: QrMatrix, width: PrintWidth): void {
-  const { dots, offset } = qrDotLayout(matrix.size, width);
+export function drawQr(canvas: HTMLCanvasElement, matrix: QrMatrix, width: PrintWidth, quietZone?: number): void {
+  const { dots, offset } = qrDotLayout(matrix.size, width, quietZone);
 
   canvas.width = width;
   canvas.height = width;
@@ -29,6 +29,22 @@ export function toPng(canvas: HTMLCanvasElement): Promise<Blob> {
       else reject(new Error('Canvas did not produce a PNG'));
     }, 'image/png');
   });
+}
+
+export async function rgbaToPng({ data, width, height }: Rgba): Promise<Blob> {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Canvas is unavailable');
+  try {
+    const clamped = data instanceof Uint8ClampedArray ? data : new Uint8ClampedArray(data);
+    context.putImageData(new ImageData(clamped as Uint8ClampedArray<ArrayBuffer>, width, height), 0, 0);
+    return await toPng(canvas);
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
 }
 
 const saveCounts = new Map<string, number>();

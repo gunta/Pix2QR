@@ -1,4 +1,4 @@
-import type { EcLevel } from '../../sdk/src/index.js';
+import type { EcLevel, Effort } from '../../sdk/src/index.js';
 import { byId } from './dom.js';
 import type { Language } from './i18n.js';
 
@@ -9,6 +9,12 @@ export interface Settings {
   printWidth: PrintWidth;
   /** Make URL-mode QR codes, which any phone camera app opens. */
   urlMode: boolean;
+  /** Compression effort: balanced (AV1), max or exhaustive (AV1 + VVC). */
+  effort: Effort;
+  /** Allow VVC (format 5) at max/exhaustive for higher quality on maps and text. */
+  vvc: boolean;
+  /** Use blank roll paper outside the 48 mm M02S print width as the quiet zone (+183 B). */
+  paperMargin: boolean;
   grayscale: boolean;
   ecLevel: EcLevel;
 }
@@ -24,13 +30,16 @@ export function loadSettings(): Settings {
     // Storage may be unavailable, or contain an older or malformed value.
   }
 
-  const { language, printWidth, urlMode, grayscale, ecLevel } = saved;
+  const { language, printWidth, urlMode, effort, vvc, paperMargin, grayscale, ecLevel } = saved;
   const preferred = navigator.languages.find(locale => /^(ja|en)(-|$)/i.test(locale));
   return {
     language: language === 'ja' || language === 'en' ? language
       : /^en\b/i.test(preferred ?? '') ? 'en' : 'ja',
     printWidth: printWidth === 384 ? 384 : 576,
     urlMode: urlMode === true,
+    effort: effort === 'fast' || effort === 'max' || effort === 'exhaustive' ? effort : 'balanced',
+    vvc: vvc !== false,
+    paperMargin: paperMargin === true,
     grayscale: grayscale === true,
     ecLevel: ecLevel === 'L' || ecLevel === 'Q' || ecLevel === 'H' ? ecLevel : 'M',
   };
@@ -41,12 +50,18 @@ export function connectSettings(onChange: (settings: Settings) => void): Setting
   const language = byId<HTMLSelectElement>('language');
   const printWidth = byId<HTMLSelectElement>('print-width');
   const urlMode = byId<HTMLInputElement>('url-mode');
+  const effort = byId<HTMLSelectElement>('effort');
+  const vvc = byId<HTMLInputElement>('vvc-mode');
+  const paperMargin = byId<HTMLInputElement>('paper-margin');
   const grayscale = byId<HTMLInputElement>('grayscale');
   const ecLevel = byId<HTMLSelectElement>('ec-level');
 
   language.value = settings.language;
   printWidth.value = String(settings.printWidth);
   urlMode.checked = settings.urlMode;
+  effort.value = settings.effort;
+  vvc.checked = settings.vvc;
+  paperMargin.checked = settings.paperMargin;
   grayscale.checked = settings.grayscale;
   ecLevel.value = settings.ecLevel;
 
@@ -55,6 +70,9 @@ export function connectSettings(onChange: (settings: Settings) => void): Setting
       language: language.value as Language,
       printWidth: Number(printWidth.value) as PrintWidth,
       urlMode: urlMode.checked,
+      effort: effort.value as Effort,
+      vvc: vvc.checked,
+      paperMargin: paperMargin.checked,
       grayscale: grayscale.checked,
       ecLevel: ecLevel.value as EcLevel,
     };

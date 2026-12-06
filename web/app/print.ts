@@ -12,16 +12,15 @@ export function printWidthMm(width: PrintWidth): number {
  * version 22. Simulated captures, not a real iPhone (iphone-scan study,
  * 2026-12-03).
  */
-export function cameraReadable(width: PrintWidth) {
+export function cameraReadable(width: PrintWidth, paperMargin = false) {
   return width === 576
-    ? { widthDots: 576, minDotsPerModule: 4, quietZoneModules: QUIET_ZONE }
+    ? { widthDots: 576, minDotsPerModule: 4, quietZoneModules: paperMargin ? 0 : QUIET_ZONE }
     : { widthDots: 384, minDotsPerModule: 3, quietZoneModules: QUIET_ZONE, maxVersion: 22 };
 }
 
 const QUIET_ZONE = 4;
 
-export function qrDotLayout(size: number, width: PrintWidth) {
-  const quietZone = QUIET_ZONE;
+export function qrDotLayout(size: number, width: PrintWidth, quietZone = QUIET_ZONE) {
   const total = size + 2 * quietZone;
   const dots = Math.floor(width / total);
   const offset = Math.floor((width - total * dots) / 2) + quietZone * dots;

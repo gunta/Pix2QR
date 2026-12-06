@@ -60,3 +60,22 @@ export function ispe(avif) {
   const view = new DataView(box.buffer, box.byteOffset + 4, 8);
   return { width: view.getUint32(0), height: view.getUint32(4) };
 }
+
+/** Screen content: rows of dark glyph-like blocks from a four-letter alphabet on white. */
+export function screen(width = 96, height = 64) {
+  const data = new Uint8Array(width * height * 4).fill(255);
+  const glyphs = [0b1110_1010_1110, 0b0100_1100_0100, 0b1111_0110_1111, 0b1010_1110_0010];
+  for (let row = 0; row < Math.floor(height / 16); row++) {
+    for (let col = 0; col < Math.floor(width / 8); col++) {
+      const glyph = glyphs[(row * 7 + col * 3) % glyphs.length];
+      for (let y = 0; y < 12; y++) {
+        for (let x = 0; x < 6; x++) {
+          if ((glyph >> (Math.floor(y / 4) * 4 + Math.floor(x / 2))) & 1) {
+            data.set([20, 30, row % 2 ? 140 : 30, 255], 4 * ((row * 16 + 2 + y) * width + col * 8 + 1 + x));
+          }
+        }
+      }
+    }
+  }
+  return { data, width, height };
+}

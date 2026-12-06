@@ -5,7 +5,7 @@ import { type Library, loadLibrary } from './library.js';
 import { connectPhotoImport, readPhoto, SOURCE_EDGE } from './photo-import.js';
 import { cameraReadable, connectPrint } from './print.js';
 import { connectQrImport } from './qr-import.js';
-import { downloadPng, drawQr, nextPngName, toPng } from './qr-output.js';
+import { downloadPng, drawQr, nextPngName, rgbaToPng, toPng } from './qr-output.js';
 import { connectSettings } from './settings.js';
 import { connectViewer } from './viewer.js';
 import './style.css';
@@ -14,7 +14,9 @@ type Screen = 'create' | 'read';
 
 interface Result {
   qr: QrMatrix;
+  quietZone?: number;
   details: {
+    format: number;
     width: number;
     height: number;
     chroma: Chroma;
@@ -27,6 +29,7 @@ interface Result {
 }
 
 const CHROMA_LABEL: Record<Chroma, string> = { 420: '4:2:0', 444: '4:4:4', 400: '4:0:0' };
+const CODEC_LABEL: Record<number, string> = { 4: 'AV1', 5: 'VVC' };
 
 const tabs = {
   create: byId<HTMLButtonElement>('create-tab'),
@@ -61,10 +64,10 @@ let budget = 0;
 let cancelImport: (() => void) | undefined;
 
 let settings = connectSettings(updated => {
-  const widthChanged = updated.printWidth !== settings.printWidth;
+  const layoutChanged = updated.printWidth !== settings.printWidth || updated.paperMargin !== settings.paperMargin;
   settings = updated;
   localize();
-  if (widthChanged) {
+  if (layoutChanged) {
     void renderPng();
     void reader.renderPng();
   }
@@ -99,7 +102,9 @@ function localize() {
   capacity.setAttribute('aria-valuetext', count);
   byId('byte-count').textContent = count;
   byId('fit-details').textContent = translate(language, 'fitDetails', {
-    width: details.width, height: details.height, chroma: CHROMA_LABEL[details.chroma],
+    width: details.width, height: details.height,
+    codec: CODEC_LABEL[details.format] ?? `#${details.format}`,
+    chroma: CHROMA_LABEL[details.chroma],
     score: new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(details.score),
   });
   byId('grayscale-applied').hidden = details.chroma !== '400';
@@ -121,7 +126,7 @@ async function renderPng() {
   print.disabled = true;
 
   try {
-    drawQr(canvas, current.qr, width);
+    drawQr(canvas, current.qr, width, current.quietZone);
     print.disabled = false;
     const png = await toPng(canvas);
     if (result !== current || width !== settings.printWidth) return;
@@ -177,17 +182,19 @@ for (const name of ['create', 'read'] as const) {
   });
 }
 
-function showResult({ qr, image, avif, payload, text }: EncodeResult, lib: Library) {
+async function showResult({ qr, image, avif, rgba, payload, text }: EncodeResult, quietZone: number) {
+  const preview = avif ?? (rgba ? await rgbaToPng(rgba) : undefined);
   result = {
     qr,
+    quietZone,
     details: {
-      width: image.width, height: image.height, chroma: image.chroma, score: image.score,
+      format: image.format, width: image.width, height: image.height, chroma: image.chroma, score: image.score,
       payloadBytes: payload.length, capacity: budget, url: text !== undefined,
     },
   };
   progress.hidden = true;
   resultCard.hidden = false;
-  viewer.show(avif);
+  if (preview) viewer.show(preview);
   showStatus(null);
   localize();
   resultTitle.focus();
@@ -203,10 +210,11 @@ async function encodeSource(source: Blob | Rgba, lib: Library) {
   reset();
   const controller = new AbortController();
   job = controller;
-  const { urlMode, grayscale, ecLevel, printWidth } = settings;
+  const { urlMode, effort, vvc, paperMargin, grayscale, ecLevel, printWidth } = settings;
   const url = urlMode ? appUrl() : undefined;
+  const print = cameraReadable(printWidth, paperMargin);
   // Phones read a printed code by module size, so the print width sets the budget.
-  const maxBytes = lib.maxBytesFor({ ...cameraReadable(printWidth), ecLevel, url }).maxBytes;
+  const maxBytes = lib.maxBytesFor({ ...print, ecLevel, url }).maxBytes;
   budget = maxBytes;
   importCard.hidden = true;
   progress.hidden = false;
@@ -222,8 +230,8 @@ async function encodeSource(source: Blob | Rgba, lib: Library) {
   showStatus('encoding');
   // This handler releases the input as soon as the worker has its copy.
   void finishEncoding(lib.encodeInWorker(photo, {
-    grayscale, ecLevel, url, maxBytes, signal: controller.signal,
-  }), controller, lib);
+    grayscale, ecLevel, effort, vvc, url, maxBytes, signal: controller.signal,
+  }), controller, lib, print.quietZoneModules);
 }
 
 function showFailure(failure: Message) {
@@ -232,10 +240,15 @@ function showFailure(failure: Message) {
   byId('select-file').focus();
 }
 
-async function finishEncoding(pending: Promise<EncodeResult>, controller: AbortController, lib: Library) {
+async function finishEncoding(
+  pending: Promise<EncodeResult>,
+  controller: AbortController,
+  lib: Library,
+  quietZone: number,
+) {
   try {
     const generated = await pending;
-    if (job === controller) showResult(generated, lib);
+    if (job === controller) await showResult(generated, quietZone);
   } catch (error) {
     if (job !== controller) return;
     const tooLarge = error instanceof lib.CoreError && error.status === lib.PxStatus.TooLarge;

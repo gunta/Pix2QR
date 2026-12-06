@@ -1,13 +1,15 @@
-//! Rate-distortion search over resolution, chroma layout and AV1 quantizer.
+//! Rate-distortion search over codec, resolution, chroma layout and quantizer.
 //!
-//! The reference is the source downscaled (Lanczos3) to fit `max_edge`. Every
-//! candidate size and chroma layout is encoded at the lowest quantizer that
-//! fits the byte budget, and the encoder's own reconstruction, upscaled to the
-//! reference, is scored with SSIMULACRA2. Phase 1 ranks all candidates at a
-//! fast speed; phase 2 re-encodes the leaders at the effort's speed. The best
-//! score wins, so no decoder is needed.
+//! The reference is the source downscaled (Lanczos3) to fit `max_edge`. For
+//! each codec the effort runs, every candidate size and track (chroma layout,
+//! codec options) is encoded at the lowest quantizer that fits the byte
+//! budget, and the encoder's own reconstruction, upscaled to the reference, is
+//! scored with SSIMULACRA2. Phase 1 ranks all candidates at a fast speed;
+//! phase 2 re-encodes the leaders at the effort's speed. The best score over
+//! both codecs wins, so no decoder is needed.
 
 use crate::{
+    qv,
     resize::{self, Filter},
     Error, Result,
 };
@@ -29,6 +31,87 @@ extern "C" {
         out_cap: c_int,
         recon: *mut u8,
     ) -> c_int;
+    /// Supplied by the host: `encoders/vvc/p2q_vvc.c` (VVenC), same contract.
+    /// The quantizer is the QP in quarter steps (0..252), the speed is the
+    /// VVenC preset (0 faster .. 4 slower), and the output is QV IMAGE format 5.
+    fn p2q_vvc_encode(
+        rgba: *const u8,
+        width: c_int,
+        height: c_int,
+        quantizer: c_int,
+        speed: c_int,
+        options: c_int,
+        out: *mut u8,
+        out_cap: c_int,
+        recon: *mut u8,
+    ) -> c_int;
+}
+
+/// The codec of a track: which host encoder runs and which IMAGE format it writes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Codec {
+    Av1,
+    Vvc,
+}
+
+impl Codec {
+    pub(crate) const fn format(self) -> u8 {
+        match self {
+            Self::Av1 => qv::IMAGE_FORMAT_AV1,
+            Self::Vvc => qv::IMAGE_FORMAT_VVC,
+        }
+    }
+}
+
+/// One way to code a candidate size.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Track {
+    pub codec: Codec,
+    pub chroma: Chroma,
+    /// VVC only: perceptual QP adaptation (VVenC `--PerceptQPA 1`).
+    pub qpa: bool,
+}
+
+impl Track {
+    const fn options(self) -> c_int {
+        self.chroma as c_int | TEN_BIT | if self.qpa { VVC_QPA } else { 0 }
+    }
+
+    /// Quantizer step and coarsest quantizer. Without QPA a fractional VVC QP
+    /// only rounds up, so those tracks search whole QPs.
+    const fn grid(self) -> (u8, u8) {
+        match (self.codec, self.qpa) {
+            (Codec::Av1, _) => (1, MAX_QUANTIZER),
+            (Codec::Vvc, false) => (4, VVC_MAX_QUANTIZER),
+            (Codec::Vvc, true) => (1, VVC_MAX_QUANTIZER),
+        }
+    }
+
+    const fn search_speed(self) -> c_int {
+        match self.codec {
+            Codec::Av1 => SEARCH_SPEED,
+            Codec::Vvc => VVC_SEARCH_PRESET,
+        }
+    }
+
+    const fn first_quantizer(self) -> u8 {
+        match self.codec {
+            Codec::Av1 => FIRST_QUANTIZER,
+            Codec::Vvc => VVC_FIRST_QUANTIZER,
+        }
+    }
+}
+
+/// The tracks a codec searches. VVenC codes 4:2:0 and 4:0:0 only; QPA wins on
+/// some images and loses on others (lane G, 2026-12-03), so both are ranked.
+fn tracks(codec: Codec, grayscale: bool) -> Vec<Track> {
+    let track = |chroma, qpa| Track { codec, chroma, qpa };
+    match (codec, grayscale) {
+        (Codec::Av1, true) => vec![track(Chroma::Yuv400, false)],
+        (Codec::Av1, false) => vec![track(Chroma::Yuv420, false), track(Chroma::Yuv444, false)],
+        (Codec::Vvc, true) => vec![track(Chroma::Yuv400, false), track(Chroma::Yuv400, true)],
+        (Codec::Vvc, false) => vec![track(Chroma::Yuv420, false), track(Chroma::Yuv420, true)],
+    }
 }
 
 // Tuning constants.
@@ -44,6 +127,19 @@ const FIRST_QUANTIZER: u8 = 24;
 /// Encoder option bit: code 10-bit samples, which beats 8-bit at every budget.
 const TEN_BIT: c_int = 4;
 const MAX_QUANTIZER: u8 = 63;
+/// VVC: phase-1 preset (faster), final preset (slower), the QP probed first
+/// (37, in quarter steps), the coarsest QP (63) and the QPA option bit.
+const VVC_SEARCH_PRESET: c_int = 0;
+const VVC_FINAL_PRESET: c_int = 4;
+const VVC_FIRST_QUANTIZER: u8 = 148;
+const VVC_MAX_QUANTIZER: u8 = 252;
+const VVC_QPA: c_int = 8;
+/// Phase-1 VVC leaders re-encoded at the final preset with effort max: 3 holds
+/// most of the gain of 12 at a quarter of the time (lane G replay, 2026-12-03).
+const VVC_MAX_LEADERS: usize = 3;
+/// With effort exhaustive: 12 matched re-encoding every candidate (0.07 SSIMULACRA2 apart,
+/// noise) at 40% of its time (lane G, 16 image-budget pairs).
+const VVC_EXHAUSTIVE_LEADERS: usize = 12;
 const RGBA_BYTES: usize = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,6 +160,16 @@ impl Effort {
             Self::Balanced => (1, 2),
             Self::Max => (0, 6),
             Self::Exhaustive => (0, usize::MAX),
+        }
+    }
+
+    /// VVC phase 2 when the caller enables VVC: preset and leaders. Fast and
+    /// balanced stay AV1 only, so they never need the VVC encoder.
+    pub(crate) const fn vvc_pass(self) -> Option<(c_int, usize)> {
+        match self {
+            Self::Fast | Self::Balanced => None,
+            Self::Max => Some((VVC_FINAL_PRESET, VVC_MAX_LEADERS)),
+            Self::Exhaustive => Some((VVC_FINAL_PRESET, VVC_EXHAUSTIVE_LEADERS)),
         }
     }
 }
@@ -146,10 +252,13 @@ pub(crate) struct Options {
     pub grayscale: bool,
     pub effort: Effort,
     pub max_edge: u32,
+    /// Also search VVC (format 5); the host must supply `p2q_vvc_encode`.
+    pub vvc: bool,
 }
 
 #[derive(Clone, Debug)]
 pub(crate) struct EncodedImage {
+    pub codec: Codec,
     pub dimensions: Dimensions,
     pub chroma: Chroma,
     pub quantizer: u8,
@@ -198,20 +307,24 @@ impl Search<'_> {
         &mut self,
         rgba: &[u8],
         size: Dimensions,
-        chroma: Chroma,
+        track: Track,
         speed: c_int,
         quantizer: u8,
     ) -> Result<Option<Fit>> {
         let mut data = vec![0; self.capacity];
         let mut recon = vec![0; rgba.len()];
+        let encode = match track.codec {
+            Codec::Av1 => p2q_av1_encode,
+            Codec::Vvc => p2q_vvc_encode,
+        };
         let len = unsafe {
-            p2q_av1_encode(
+            encode(
                 rgba.as_ptr(),
                 size.width as c_int,
                 size.height as c_int,
                 c_int::from(quantizer),
                 speed,
-                chroma as c_int | TEN_BIT,
+                track.options(),
                 data.as_mut_ptr(),
                 self.capacity as c_int,
                 recon.as_mut_ptr(),
@@ -233,22 +346,25 @@ impl Search<'_> {
         }))
     }
 
-    /// The lowest quantizer that fits, assuming size falls as the quantizer
-    /// rises: gallop away from `guess` until the answer is bracketed, then bisect.
+    /// The lowest quantizer on the track's grid that fits, assuming size falls
+    /// as the quantizer rises: gallop away from `guess` until the answer is
+    /// bracketed, then bisect. `quantizer` below counts grid steps.
     fn lowest_fit(
         &mut self,
         rgba: &[u8],
         size: Dimensions,
-        chroma: Chroma,
+        track: Track,
         speed: c_int,
         guess: u8,
     ) -> Result<Option<Fit>> {
-        let (mut misses_below, mut fits_from) = (-1i32, i32::from(MAX_QUANTIZER) + 1);
+        let (grid, max) = track.grid();
+        let max = i32::from(max / grid);
+        let (mut misses_below, mut fits_from) = (-1i32, max + 1);
         let mut best = None;
-        let mut quantizer = i32::from(guess.min(MAX_QUANTIZER));
+        let mut quantizer = i32::from(guess / grid).min(max);
         let mut step = 1;
         loop {
-            match self.probe(rgba, size, chroma, speed, quantizer as u8)? {
+            match self.probe(rgba, size, track, speed, (quantizer * i32::from(grid)) as u8)? {
                 Some(fit) => {
                     fits_from = quantizer;
                     best = Some(fit);
@@ -259,7 +375,7 @@ impl Search<'_> {
                 return Ok(best);
             }
             quantizer = if best.is_none() {
-                (misses_below + step).min(i32::from(MAX_QUANTIZER))
+                (misses_below + step).min(max)
             } else if misses_below < 0 {
                 (fits_from - step).max(0)
             } else {
@@ -269,7 +385,7 @@ impl Search<'_> {
         }
     }
 
-    fn score(&self, size: Dimensions, chroma: Chroma, fit: Fit) -> Result<EncodedImage> {
+    fn score(&self, size: Dimensions, track: Track, fit: Fit) -> Result<EncodedImage> {
         let upscaled;
         let recon = if size == self.reference_size {
             &fit.recon
@@ -287,8 +403,9 @@ impl Search<'_> {
             .compare(&pixels(recon, self.reference_size)?)
             .map_err(|_| Error::EncoderError)?;
         Ok(EncodedImage {
+            codec: track.codec,
             dimensions: size,
-            chroma,
+            chroma: track.chroma,
             quantizer: fit.quantizer,
             score,
             data: fit.data,
@@ -320,55 +437,73 @@ pub(crate) fn encode(
         smallest: usize::MAX,
     };
 
-    let chromas: &[Chroma] = if options.grayscale {
-        &[Chroma::Yuv400]
-    } else {
-        &[Chroma::Yuv420, Chroma::Yuv444]
-    };
-    let mut ranked = Vec::new();
-    let mut first_guess = FIRST_QUANTIZER;
-    for &chroma in chromas {
-        let mut guess = first_guess;
-        for (index, size) in reference_size.candidates().into_iter().enumerate() {
-            let rgba = search.candidate_pixels(size);
-            // A size that misses at the coarsest quantizer rules out larger ones.
-            let Some(fit) = search.lowest_fit(&rgba, size, chroma, SEARCH_SPEED, guess)? else {
-                break;
-            };
-            guess = fit.quantizer;
-            if index == 0 {
-                first_guess = guess;
+    let passes = [
+        (Codec::Av1, Some(options.effort.final_pass())),
+        (Codec::Vvc, options.effort.vvc_pass().filter(|_| options.vvc)),
+    ];
+    let mut best: Option<EncodedImage> = None;
+    for (codec, pass) in passes {
+        let Some((speed, leaders)) = pass else {
+            continue;
+        };
+        if let Some(image) = search.run(codec, options.grayscale, speed, leaders)? {
+            if best.as_ref().is_none_or(|best| image.score > best.score) {
+                best = Some(image);
             }
-            ranked.push(search.score(size, chroma, fit)?);
         }
     }
-    if ranked.is_empty() {
-        return Err(Error::TooLarge {
-            len: search.smallest,
-            capacity,
-        });
-    }
+    best.ok_or(Error::TooLarge {
+        len: search.smallest,
+        capacity,
+    })
+}
 
-    ranked.sort_by(|a, b| b.score.total_cmp(&a.score));
-    let (speed, leaders) = options.effort.final_pass();
-    let mut best = ranked[0].clone();
-    for leader in ranked.iter().take(leaders) {
-        let rgba = search.candidate_pixels(leader.dimensions);
-        let fit = search.lowest_fit(
-            &rgba,
-            leader.dimensions,
-            leader.chroma,
-            speed,
-            leader.quantizer,
-        )?;
-        if let Some(fit) = fit {
-            let encoded = search.score(leader.dimensions, leader.chroma, fit)?;
-            if encoded.score > best.score {
-                best = encoded;
+impl Search<'_> {
+    /// One codec: phase 1 over every track and size, then phase 2 over the
+    /// leaders. `None` when no candidate fits.
+    fn run(
+        &mut self,
+        codec: Codec,
+        grayscale: bool,
+        speed: c_int,
+        leaders: usize,
+    ) -> Result<Option<EncodedImage>> {
+        let mut ranked = Vec::new();
+        let mut first_guess = None;
+        for track in tracks(codec, grayscale) {
+            let mut guess = first_guess.unwrap_or(track.first_quantizer());
+            for (index, size) in self.reference_size.candidates().into_iter().enumerate() {
+                let rgba = self.candidate_pixels(size);
+                // A size that misses at the coarsest quantizer rules out larger ones.
+                let Some(fit) = self.lowest_fit(&rgba, size, track, track.search_speed(), guess)?
+                else {
+                    break;
+                };
+                guess = fit.quantizer;
+                if index == 0 {
+                    first_guess = Some(guess);
+                }
+                ranked.push((track, self.score(size, track, fit)?));
             }
         }
+        if ranked.is_empty() {
+            return Ok(None);
+        }
+
+        ranked.sort_by(|a, b| b.1.score.total_cmp(&a.1.score));
+        let mut best = ranked[0].1.clone();
+        for (track, leader) in ranked.iter().take(leaders) {
+            let rgba = self.candidate_pixels(leader.dimensions);
+            let fit = self.lowest_fit(&rgba, leader.dimensions, *track, speed, leader.quantizer)?;
+            if let Some(fit) = fit {
+                let encoded = self.score(leader.dimensions, *track, fit)?;
+                if encoded.score > best.score {
+                    best = encoded;
+                }
+            }
+        }
+        Ok(Some(best))
     }
-    Ok(best)
 }
 
 #[cfg(test)]

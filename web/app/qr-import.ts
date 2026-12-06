@@ -1,11 +1,11 @@
-import type { DecodedImage, QrMatrix } from '../../sdk/src/index.js';
+import type { DecodedImage, ImageMime, QrMatrix } from '../../sdk/src/index.js';
 import type { QrRead } from '../../sdk/src/read.js';
 import { byId } from './dom.js';
 import { translate, type Message } from './i18n.js';
 import { type Library, payloadOf } from './library.js';
 import { clipboardImage, readPhoto } from './photo-import.js';
 import {
-  downloadFile, downloadPng, drawQr, nextOutputName, nextPngName, type OutputExtension, toPng,
+  downloadFile, downloadPng, drawQr, nextOutputName, nextPngName, type OutputExtension, rgbaToPng, toPng,
 } from './qr-output.js';
 import type { PrintWidth, Settings } from './settings.js';
 import { connectViewer } from './viewer.js';
@@ -17,7 +17,7 @@ interface ReadResult {
   png?: Blob;
 }
 
-const EXTENSION: Record<DecodedImage['mime'], OutputExtension> = {
+const EXTENSION: Record<ImageMime, OutputExtension> = {
   'image/avif': 'avif', 'image/webp': 'webp', 'image/jpeg': 'jpg',
 };
 
@@ -123,13 +123,21 @@ export function connectQrImport(
     selectFile.focus();
   }
 
-  function showPhoto(image: DecodedImage, qr: QrMatrix | undefined, rescueError: Message | null) {
+  async function showPhoto(image: DecodedImage, qr: QrMatrix | undefined, rescueError: Message | null, run: AbortController) {
+    let photo: Blob;
+    let extension: OutputExtension;
+    if (image.rgba) {
+      photo = await rgbaToPng(image.rgba);
+      extension = 'png';
+    } else if (image.mime) {
+      photo = new Blob([image.file as Uint8Array<ArrayBuffer>], { type: image.mime });
+      extension = EXTENSION[image.mime];
+    } else {
+      throw new Error('Unsupported image format');
+    }
+    if (scan !== run) return;
     stopScan();
-    result = {
-      photo: new Blob([image.file as Uint8Array<ArrayBuffer>], { type: image.mime }),
-      extension: EXTENSION[image.mime],
-      qr,
-    };
+    result = { photo, extension, qr };
     viewer.show(result.photo);
     inputCard.hidden = true;
     resultCard.hidden = false;
@@ -157,7 +165,7 @@ export function connectQrImport(
         rescueError = 'rescueFailed';
       }
     }
-    showPhoto(image, qr, rescueError);
+    await showPhoto(image, qr, rescueError, run);
   }
 
   /** Show the photo of a URL-mode link. The link carries no correction level to rescue. */
@@ -170,7 +178,7 @@ export function connectQrImport(
       const { image } = await lib.decode(text);
       if (scan !== run) return;
       if (!image) throw new Error('No photo in the link');
-      showPhoto(image, undefined, null);
+      await showPhoto(image, undefined, null, run);
     } catch {
       fail(run, 'readFailed');
     }

@@ -1,4 +1,4 @@
-import { type Chroma, CoreError, type Engine, type ImageMime, instantiate, PxStatus } from './engine.js';
+import { type Chroma, CoreError, type Engine, type ImageMime, instantiate, instantiateVvdec, PxStatus } from './engine.js';
 import { type EcLevel, isEcLevel, payloadToQr, type QrMatrix, urlPayloadCapacity, urlToQr } from './qr.js';
 import { payloadToUrl, urlToPayload } from './url.js';
 import { compileWasm, type WasmSource } from './wasm-source.js';
@@ -35,18 +35,25 @@ export interface EncodeOptions {
    * scan. With `url`, the smaller of the two limits applies.
    */
   maxBytes?: number;
+  /**
+   * Also search VVC (QV IMAGE format 5), which wins on maps, cards and
+   * timetables. Only efforts 'max' and 'exhaustive' search it; default true
+   * there. Loads p2q_vvc.wasm (1.0 MB gzip) on first use, and a format-5
+   * result needs p2q_vvdec.wasm (0.46 MB gzip) to display.
+   */
+  vvc?: boolean;
   signal?: AbortSignal;
 }
 
 export interface EncodedImage {
-  /** QV IMAGE format byte: 4 = bare AV1 still. */
+  /** QV IMAGE format byte: 4 = bare AV1 still, 5 = VVC still. */
   format: number;
   /** What is stored in the QR. */
   bytes: Uint8Array;
   width: number;
   height: number;
   chroma: Chroma;
-  /** libaom quantizer, 0 to 63. */
+  /** Format 4: libaom quantizer, 0 to 63. Format 5: VVC QP in quarter steps, 0 to 252. */
   quantizer: number;
   /** SSIMULACRA2 of the reconstruction against the reference. */
   score: number;
@@ -56,20 +63,25 @@ export interface EncodeResult {
   /** QV bytes (binary mode), always present. */
   payload: Uint8Array;
   image: EncodedImage;
-  /** Standard AVIF file for <img>, Blob or fs (rewrapped). */
-  avif: Uint8Array;
+  /** Format 4: standard AVIF file for <img>, Blob or fs (rewrapped). */
+  avif?: Uint8Array;
+  /** Format 5: the decoded picture (no browser decodes VVC). */
+  rgba?: Rgba;
   qr: QrMatrix;
   /** URL-mode QR text, only when options.url is set. */
   text?: string;
 }
 
 export interface DecodedImage {
-  /** 2 JPEG, 1 WebP, 3 AVIF, 4 AV1. */
+  /** 2 JPEG, 1 WebP, 3 AVIF, 4 AV1, 5 VVC. */
   format: number;
-  mime: ImageMime;
-  /** Displayable file (AV1 rewrapped as AVIF). */
+  /** Undefined for format 5. */
+  mime?: ImageMime;
+  /** Displayable file (AV1 rewrapped as AVIF); format 5: the stored bytes. */
   file: Uint8Array;
-  /** Known for formats 3 and 4. */
+  /** Format 5: the decoded picture. */
+  rgba?: Rgba;
+  /** Known for formats 3, 4 and 5. */
   width?: number;
   height?: number;
 }
@@ -83,14 +95,23 @@ export interface Decoded {
 
 const EC_LEVEL: Record<EcLevel, number> = { L: 0, M: 1, Q: 2, H: 3 };
 const EFFORT: Record<Effort, number> = { fast: 0, balanced: 1, max: 2, exhaustive: 3 };
-const AV1_FORMAT = 4;
+const VVC_FORMAT = 5;
+const VVC_EFFORTS: ReadonlySet<Effort> = new Set(['max', 'exhaustive']);
 const IMAGE_OVERHEAD = 7;
 const MAX_EDGE = 4096;
 
 let engine: Promise<Engine> | undefined;
+let vvcSources: { vvc?: WasmSource; vvdec?: WasmSource } = {};
+let vvcEncoder: Promise<void> | undefined;
+let vvcDecoder: Promise<(image: Uint8Array) => Rgba> | undefined;
 
-/** Idempotent. Defaults resolve `./pix2qr_core.wasm` and `./p2q_av1.wasm` next to the module. */
-export function init(sources: { core?: WasmSource; av1?: WasmSource } = {}): Promise<void> {
+/**
+ * Idempotent. Defaults resolve `./pix2qr_core.wasm` and `./p2q_av1.wasm` next to
+ * the module. `vvc` and `vvdec` (default `./p2q_vvc.wasm`, `./p2q_vvdec.wasm`)
+ * are only fetched when a search or a payload needs them.
+ */
+export function init(sources: { core?: WasmSource; av1?: WasmSource; vvc?: WasmSource; vvdec?: WasmSource } = {}): Promise<void> {
+  vvcSources = { vvc: sources.vvc ?? vvcSources.vvc, vvdec: sources.vvdec ?? vvcSources.vvdec };
   engine ??= Promise.all([
     compileWasm(sources.core ?? './pix2qr_core.wasm', import.meta.url),
     compileWasm(sources.av1 ?? './p2q_av1.wasm', import.meta.url),
@@ -106,6 +127,26 @@ async function ready(): Promise<Engine> {
   return engine!;
 }
 
+async function readyVvc(core: Engine): Promise<void> {
+  vvcEncoder ??= compileWasm(vvcSources.vvc ?? './p2q_vvc.wasm', import.meta.url)
+    .then(module => core.attachVvc(module))
+    .catch(error => {
+      vvcEncoder = undefined;
+      throw error;
+    });
+  return vvcEncoder;
+}
+
+function decodeVvc(image: Uint8Array): Promise<Rgba> {
+  vvcDecoder ??= compileWasm(vvcSources.vvdec ?? './p2q_vvdec.wasm', import.meta.url)
+    .then(instantiateVvdec)
+    .catch(error => {
+      vvcDecoder = undefined;
+      throw error;
+    });
+  return vvcDecoder.then(decode => decode(image));
+}
+
 function validateRgba({ data, width, height }: Rgba): void {
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 ||
       !(data instanceof Uint8Array || data instanceof Uint8ClampedArray) ||
@@ -114,9 +155,10 @@ function validateRgba({ data, width, height }: Rgba): void {
   }
 }
 
-/** Fit an RGBA image into one QR: the best-scoring AV1 still within the budget. */
+/** Fit an RGBA image into one QR: the best-scoring AV1 (or, at max and exhaustive, VVC) still within the budget. */
 export async function encode(rgba: Rgba, options: EncodeOptions = {}): Promise<EncodeResult> {
   const { ecLevel = 'M', grayscale = false, effort = 'balanced', maxEdge = 384, url, maxBytes, signal } = options;
+  const vvc = (options.vvc ?? true) && VVC_EFFORTS.has(effort);
   signal?.throwIfAborted();
   validateRgba(rgba);
   if (!isEcLevel(ecLevel)) throw new RangeError(`Unknown error correction level ${ecLevel}`);
@@ -134,27 +176,31 @@ export async function encode(rgba: Rgba, options: EncodeOptions = {}): Promise<E
   const limit = Math.min(urlCapacity, maxBytes ?? Infinity);
   const maxPayload = Number.isFinite(limit) ? limit : 0; // 0: the QR capacity
   const core = await ready();
+  if (vvc) await readyVvc(core);
   signal?.throwIfAborted();
 
   const encoded = core.encode(rgba.data, rgba.width, rgba.height, {
-    ecLevel: EC_LEVEL[ecLevel], grayscale, effort: EFFORT[effort], maxEdge, maxPayload,
+    ecLevel: EC_LEVEL[ecLevel], grayscale, effort: EFFORT[effort], maxEdge, maxPayload, vvc,
   });
   const { payload } = encoded;
-  const avif = core.imageFile(payload)!.file;
+  const bytes = payload.slice(IMAGE_OVERHEAD);
+  const shown = encoded.format === VVC_FORMAT
+    ? { rgba: await decodeVvc(bytes) }
+    : { avif: core.imageFile(payload)!.file };
   const text = url === undefined ? undefined : payloadToUrl(payload, url);
   signal?.throwIfAborted();
   return {
     payload,
     image: {
-      format: AV1_FORMAT,
-      bytes: payload.slice(IMAGE_OVERHEAD),
+      format: encoded.format,
+      bytes,
       width: encoded.width,
       height: encoded.height,
       chroma: encoded.chroma,
       quantizer: encoded.quantizer,
       score: encoded.score,
     },
-    avif,
+    ...shown,
     qr: text === undefined ? payloadToQr(payload, ecLevel) : urlToQr(text, ecLevel),
     ...(text === undefined ? {} : { text }),
   };
@@ -167,5 +213,6 @@ export async function decode(input: Uint8Array | string): Promise<Decoded> {
   const core = await ready();
   const { version, sections } = core.inspect(payload);
   const image = core.imageFile(payload);
+  if (image?.format === VVC_FORMAT) image.rgba = await decodeVvc(image.file);
   return { payload, version, sections, ...(image ? { image } : {}) };
 }

@@ -39,7 +39,8 @@ typedef struct {
 typedef struct {
     uint8_t color_mode;   /* 0 = color, 1 = grayscale. */
     uint8_t ec_level;     /* 0 = L, 1 = M, 2 = Q, 3 = H. */
-    uint8_t effort;       /* 0 = fast, 1 = balanced, 2 = max. */
+    uint8_t effort;       /* 0 = fast, 1 = balanced, 2 = max, 3 = exhaustive. */
+    uint8_t codecs;       /* Bit 1: also search VVC (format 5) at efforts 2 and 3. */
     uint32_t max_edge;    /* Reference long edge in pixels, 1 to 4096 (default 384). */
     uint32_t max_payload; /* Payload byte limit below the level's capacity, or 0. */
 } PxEncodeOptions;
@@ -48,14 +49,15 @@ typedef struct {
     uint32_t width;
     uint32_t height;
     uint8_t chroma;    /* 0 = 4:2:0, 1 = 4:0:0 (grayscale), 2 = 4:4:4. */
-    uint8_t quantizer; /* libaom quantizer, 0 to 63. */
+    uint8_t quantizer; /* libaom quantizer 0 to 63, or VVC QP in quarter steps 0 to 252. */
+    uint8_t format;    /* IMAGE format written: 4 = AV1, 5 = VVC. */
     float score;       /* SSIMULACRA2 of the reconstruction against the reference. */
     size_t encoded_len;
     size_t payload_len;
 } PxEncodeResult;
 
 typedef struct {
-    uint8_t format;  /* Stored format byte: 1 = WebP, 2 = JPEG, 3 = AVIF, 4 = AV1. */
+    uint8_t format;  /* Stored format byte: 1 = WebP, 2 = JPEG, 3 = AVIF, 4 = AV1, 5 = VVC. */
     uint32_t width;  /* 0 when unknown (formats 1 and 2, or AVIF without ispe). */
     uint32_t height;
 } PxImageInfo;
@@ -65,9 +67,10 @@ typedef struct {
 size_t px_payload_capacity(uint8_t ec_level);
 
 /* Fit tightly packed RGBA (width * height * 4 bytes) into a QV IMAGE payload
- * holding a bare AV1 still (format 4). The source is downscaled (Lanczos3)
- * to fit max_edge; the search picks the size, chroma layout and quantizer
- * whose reconstruction scores best within the budget. Alpha is composited
+ * holding a bare AV1 still (format 4) or, when options->codecs asks for it at
+ * effort 2 or 3, a VVC still (format 5). The source is downscaled (Lanczos3)
+ * to fit max_edge; the search picks the codec, size, chroma layout and
+ * quantizer whose reconstruction scores best within the budget. Alpha is composited
  * over white. rgba, options, out_len and result are required. Pass capacity
  * in *out_len or pass NULL for out to query the required length. Both PX_OK
  * and PX_ERR_BUFFER_TOO_SMALL set *out_len and *result. A short buffer is
@@ -85,11 +88,13 @@ PxStatus px_parse_payload(const uint8_t *data, size_t len, PxInfo *info);
 
 /* Validate the entire payload and return the first IMAGE section as a file
  * a browser can display: format 4 is wrapped as AVIF, formats 1 to 3 are
- * copied as stored. out_len and info are required. Pass capacity in *out_len
+ * copied as stored. Format 5 (VVC) is copied as stored with its size; no
+ * browser displays it, so readers decode it with p2q_vvdec.wasm. out_len and info are required. Pass capacity in *out_len
  * or pass NULL for out to query the required length. Both PX_OK and
  * PX_ERR_BUFFER_TOO_SMALL set *out_len and *info. A short buffer is left
  * untouched. PX_ERR_NO_IMAGE_SECTION signals a payload without IMAGE;
- * PX_ERR_MALFORMED an empty image, an unknown format or a malformed AV1 still. */
+ * PX_ERR_MALFORMED an empty image, an unknown format or a malformed AV1 or VVC
+ * still. */
 PxStatus px_image_file(const uint8_t *data, size_t len, uint8_t *out,
                        size_t *out_len, PxImageInfo *info);
 

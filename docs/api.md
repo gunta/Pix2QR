@@ -41,7 +41,12 @@ type WasmSource =
   | WebAssembly.Module                // Cloudflare Workers の import など
   | Response | Promise<Response>;
 
-function init(sources?: { core?: WasmSource; av1?: WasmSource }): Promise<void>;
+function init(sources?: {
+  core?: WasmSource;
+  av1?: WasmSource;
+  vvc?: WasmSource;
+  vvdec?: WasmSource;
+}): Promise<void>;
 ```
 
 コア（`pix2qr_core.wasm`）とエンコーダ（`p2q_av1.wasm`）を実体化します。
@@ -71,6 +76,7 @@ await init({ core, av1 });
 | `maxEdge` | 基準画像の長辺（1〜4096）。既定は `384` |
 | `url` | 指定すると URL 形式の QR を作る：`${url}#${base42(payload)}` |
 | `maxBytes` | QV ペイロードの上限バイト数。小さくすると QR のバージョンが下がり、印刷したときの 1 モジュールが大きくなって読み取りやすくなる（例：`1400`）。`url` と併用すると小さい方の上限が効く |
+| `vvc` | `max`・`exhaustive` で VVC（形式 5）も探索する。既定は `true`（`fast`・`balanced` では無効）。地図や文字入り画像で大きく伸びるが、表示に `p2q_vvdec.wasm` が必要。2.0 互換 QR を作る場合は `false` |
 | `signal` | `AbortSignal`。開始前と終了後に確認する（途中で止めたい場合は `encodeInWorker`） |
 
 `effort` は仕上げの符号化の速度と、仕上げ直す候補の数を決めます。
@@ -82,9 +88,10 @@ exhaustive は全候補を仕上げ直します（高負荷の機械で中央値
 
 | プロパティ | 中身 |
 | --- | --- |
-| `payload` | QV v2 のバイト列（IMAGE セクション 1 個、形式 4）。常に返る |
-| `image` | `{ format: 4, bytes, width, height, chroma, quantizer, score }`。`bytes` は QR に入る OBU、`chroma` は `'420' \| '444' \| '400'`、`quantizer` は libaom の 0〜63、`score` は SSIMULACRA2 |
-| `avif` | `<img>`、`Blob`、ファイル保存にそのまま使える AVIF |
+| `payload` | QV v2 のバイト列（IMAGE セクション 1 個、形式 4 または 5）。常に返る |
+| `image` | `{ format, bytes, width, height, chroma, quantizer, score }`。`format` は 4（AV1）または 5（VVC）、`bytes` は QR に入る画像データ、`chroma` は `'420' \| '444' \| '400'`、`quantizer` は AV1 で 0〜63／VVC で 0〜252（0.25 刻み QP）、`score` は SSIMULACRA2 |
+| `avif` | 形式 4（AV1）のとき、`<img>`・`Blob`・ファイル保存にそのまま使える AVIF |
+| `rgba` | 形式 5（VVC）のとき、デコード済みの `{ data, width, height }`（ブラウザに VVC 表示機能がないため） |
 | `qr` | 描画用の `QrMatrix`。URL 形式なら URL の QR、そうでなければバイトモードの QR |
 | `text` | URL 形式の QR の文字列（`url` を指定したときだけ） |
 
@@ -103,10 +110,11 @@ interface Decoded {
   version: number;
   sections: Array<{ type: number; length: number }>;
   image?: {
-    format: number;                                  // 1 WebP、2 JPEG、3 AVIF、4 AV1
-    mime: 'image/avif' | 'image/webp' | 'image/jpeg';
-    file: Uint8Array;                                // 表示できるファイル（AV1 は AVIF に包み直す）
-    width?: number; height?: number;                 // 形式 3 と 4 で分かる
+    format: number;                                  // 1 WebP、2 JPEG、3 AVIF、4 AV1、5 VVC
+    mime?: 'image/avif' | 'image/webp' | 'image/jpeg'; // 形式 5 は未定義
+    file: Uint8Array;                                // 表示できるファイル（AV1 は AVIF に包み直す；形式 5 は格納バイト）
+    rgba?: { data: Uint8Array | Uint8ClampedArray; width: number; height: number }; // 形式 5 のデコード結果
+    width?: number; height?: number;                 // 形式 3・4・5 で分かる
   };
 }
 ```

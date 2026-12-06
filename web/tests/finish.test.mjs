@@ -67,6 +67,10 @@ test('print layout uses printer DPI and preserves four quiet modules through QR 
     }
     assert.equal((177 + 8) * qrDotLayout(177, width).dots, maxQrDots);
   }
+  // Paper-margin mode (quietZone = 0) lets M02S keep 4 dots/module up to QR v31 (141 modules).
+  const v31 = qrDotLayout(17 + 4 * 31, 576, 0);
+  assert.equal(v31.dots, 4);
+  assert.equal(v31.offset, 6);
 });
 
 test('manifest defines a scoped standalone app with matching theme and icon dimensions', async () => {

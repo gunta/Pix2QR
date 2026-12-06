@@ -27,13 +27,22 @@ for (const image of images) {
   const started = performance.now();
   const result = await sdk.encode(await toRgba(ref), { ecLevel: 'M', effort, maxBytes });
   const ms = performance.now() - started;
-  const file = join(dir, `${codec}.avif`);
-  await writeFile(file, result.avif);
   const decoded = join(dir, `${codec}.dec.png`);
-  await exec('avifdec', [file, decoded]);
+  if (result.avif) {
+    const file = join(dir, `${codec}.avif`);
+    await writeFile(file, result.avif);
+    await exec('avifdec', [file, decoded]);
+  } else {
+    // Format 5 (VVC): the SDK decoded it with p2q_vvdec.wasm, as a reader does.
+    const { data, width, height } = result.rgba;
+    const raw = join(dir, `${codec}.rgba`);
+    await writeFile(raw, data);
+    await exec('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${width}x${height}`,
+      '-i', raw, decoded]);
+  }
   const metrics = await score(ref, refSize, decoded, join(dir, `${codec}.up.png`));
-  const { width, height, chroma, quantizer, bytes, score: internal } = result.image;
-  const row = { id, codec, width, height, chroma, quantizer, bytes: bytes.length,
+  const { format, width, height, chroma, quantizer, bytes, score: internal } = result.image;
+  const row = { id, codec, format, width, height, chroma, quantizer, bytes: bytes.length,
     payloadBytes: result.payload.length, internalScore: internal, ms: Math.round(ms), ...metrics };
   rows.push(row);
   console.log(JSON.stringify(row));

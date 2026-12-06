@@ -1,6 +1,6 @@
 //! C ABI for the shared core. All output buffers are caller-owned.
 
-use crate::{av1, fit, qv, Error, Result};
+use crate::{av1, fit, qv, vvc, Error, Result};
 use std::{
     alloc::{self, Layout},
     borrow::Cow,
@@ -57,6 +57,8 @@ pub struct PxEncodeOptions {
     pub color_mode: u8,
     pub ec_level: u8,
     pub effort: u8,
+    /// Bit 1: also search VVC (format 5) at efforts max and exhaustive.
+    pub codecs: u8,
     pub max_edge: u32,
     pub max_payload: u32,
 }
@@ -68,6 +70,8 @@ pub struct PxEncodeResult {
     pub height: u32,
     pub chroma: u8,
     pub quantizer: u8,
+    /// The IMAGE format written: 4 = AV1, 5 = VVC.
+    pub format: u8,
     pub score: f32,
     pub encoded_len: usize,
     pub payload_len: usize,
@@ -147,7 +151,8 @@ pub unsafe extern "C" fn px_parse_payload(
 }
 
 /// Return the first IMAGE as a file a browser can display: an AV1 still
-/// (format 4) is wrapped as AVIF, formats 1 to 3 are copied as stored.
+/// (format 4) is wrapped as AVIF, formats 1 to 3 and VVC (format 5) are copied
+/// as stored.
 /// A null `out` queries the required byte count.
 ///
 /// # Safety
@@ -204,6 +209,10 @@ fn image_file(image: qv::ImageSection<'_>) -> Result<(Cow<'_, [u8]>, PxImageInfo
             let file = av1::avif_from_av1(image.data)?;
             (Cow::Owned(file), info((still.width, still.height)))
         }
+        qv::IMAGE_FORMAT_VVC => {
+            let still = vvc::parse(image.data)?;
+            (Cow::Borrowed(image.data), info((still.width, still.height)))
+        }
         qv::IMAGE_FORMAT_AVIF => {
             let size = av1::avif_dimensions(image.data).unwrap_or((0, 0));
             (Cow::Borrowed(image.data), info(size))
@@ -213,10 +222,14 @@ fn image_file(image: qv::ImageSection<'_>) -> Result<(Cow<'_, [u8]>, PxImageInfo
     })
 }
 
+/// `PxEncodeOptions::codecs` bit that adds the VVC search.
+const CODEC_VVC: u8 = 2;
+
 /// `p2q_av1_encode` accepts sides up to this length.
 const MAX_EDGE: u32 = 4096;
 
-/// Fit tightly packed RGBA into a single QV IMAGE payload (format 4).
+/// Fit tightly packed RGBA into a single QV IMAGE payload: format 4 (AV1), or
+/// format 5 (VVC) when `options.codecs` enables VVC and it scores higher.
 /// A null `out` queries the required length. A short buffer is left untouched.
 ///
 /// # Safety
@@ -267,10 +280,14 @@ pub unsafe extern "C" fn px_encode_photo(
     }
 
     let rgba = unsafe { slice::from_raw_parts(rgba, rgba_len) };
+    if options.codecs & !CODEC_VVC != 0 {
+        return PxStatus::InvalidArgument;
+    }
     let fit_options = fit::Options {
         grayscale,
         effort,
         max_edge: options.max_edge,
+        vvc: options.codecs & CODEC_VVC != 0,
     };
     let image = match fit::encode(
         rgba,
@@ -281,7 +298,7 @@ pub unsafe extern "C" fn px_encode_photo(
         Ok(image) => image,
         Err(error) => return error.into(),
     };
-    let payload = match qv::Payload::new_image(qv::IMAGE_FORMAT_AV1, &image.data).build() {
+    let payload = match qv::Payload::new_image(image.codec.format(), &image.data).build() {
         Ok(payload) => payload,
         Err(error) => return error.into(),
     };
@@ -297,6 +314,7 @@ pub unsafe extern "C" fn px_encode_photo(
             height: image.dimensions.height,
             chroma: image.chroma as u8,
             quantizer: image.quantizer,
+            format: image.codec.format(),
             score: image.score as f32,
             encoded_len: image.data.len(),
             payload_len: payload.len(),
@@ -340,6 +358,7 @@ mod tests {
         color_mode: 0,
         ec_level: 1,
         effort: 0,
+        codecs: 0,
         max_edge: 384,
         max_payload: 0,
     };
@@ -349,6 +368,7 @@ mod tests {
         height: 0,
         chroma: 0,
         quantizer: 0,
+        format: 0,
         score: 0.0,
         encoded_len: 0,
         payload_len: 0,
@@ -744,5 +764,46 @@ mod tests {
             px_free(block, 1 << 20);
             px_free(ptr::null_mut(), 0);
         }
+    }
+
+    #[test]
+    fn vvc_image_file_is_returned_as_stored_with_its_size() {
+        let still = [1 << 6 | 36, 0x06, 0x10, 0x8D, 3, 0xA, 0xB, 0xC, 0xD, 0xE];
+        let (file, info) = image_file_of(&image_payload(qv::IMAGE_FORMAT_VVC, &still)).unwrap();
+        assert_eq!(file, still);
+        assert_eq!((info.format, info.width, info.height), (qv::IMAGE_FORMAT_VVC, 98, 142));
+        assert_eq!(
+            image_file_of(&image_payload(qv::IMAGE_FORMAT_VVC, &still[..5])),
+            Err(PxStatus::Malformed)
+        );
+    }
+
+    #[test]
+    fn photo_encode_writes_format_5_when_vvc_wins_and_rejects_unknown_codecs() {
+        let rgba: Vec<u8> = (0..346 * 315)
+            .flat_map(|index| [(index % 251) as u8, (index % 346) as u8, 56, 255])
+            .collect();
+        let encode = |options: &PxEncodeOptions| {
+            let mut out = vec![0; 2331];
+            let mut len = out.len();
+            let mut result = EMPTY_RESULT;
+            let status = unsafe {
+                px_encode_photo(rgba.as_ptr(), 346, 315, options, out.as_mut_ptr(), &mut len, &mut result)
+            };
+            take_attempts();
+            out.truncate(len);
+            (status, out, result)
+        };
+        let (status, payload, result) = encode(&PxEncodeOptions { effort: 3, codecs: CODEC_VVC, ..DEFAULT_OPTIONS });
+        assert_eq!(status, PxStatus::Ok);
+        assert_eq!(result.format, qv::IMAGE_FORMAT_VVC);
+        assert_eq!(*qv::Payload::parse(&payload).unwrap().image().unwrap(), qv::ImageSection {
+            format: qv::IMAGE_FORMAT_VVC,
+            data: &payload[qv::IMAGE_OVERHEAD..],
+        });
+        let (_, _, result) = encode(&PxEncodeOptions { effort: 1, codecs: CODEC_VVC, ..DEFAULT_OPTIONS });
+        assert_eq!(result.format, qv::IMAGE_FORMAT_AV1);
+        let (status, _, _) = encode(&PxEncodeOptions { codecs: 4, ..DEFAULT_OPTIONS });
+        assert_eq!(status, PxStatus::InvalidArgument);
     }
 }

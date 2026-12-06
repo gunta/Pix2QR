@@ -144,8 +144,16 @@
           </select>
           <div id="create-settings">
             <label class="check"><input type="checkbox" id="url-mode"><span data-i18n="urlMode"></span></label>
+            <label for="effort" data-i18n="effort"></label>
+            <select id="effort">
+              <option value="balanced" data-i18n="effortBalanced"></option>
+              <option value="max" data-i18n="effortMax"></option>
+              <option value="exhaustive" data-i18n="effortExhaustive"></option>
+            </select>
             <details class="advanced">
               <summary><span data-i18n="advanced"></span></summary>
+              <label class="check"><input type="checkbox" id="vvc-mode"><span data-i18n="vvcMode"></span></label>
+              <label class="check"><input type="checkbox" id="paper-margin"><span data-i18n="paperMargin"></span></label>
               <label class="check"><input type="checkbox" id="grayscale"><span data-i18n="grayscale"></span></label>
               <label for="ec-level" data-i18n="ecLevel"></label>
               <select id="ec-level">

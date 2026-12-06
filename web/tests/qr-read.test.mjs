@@ -58,12 +58,40 @@ test('a URL-mode QR opens the app link and decodes from its fragment', async () 
   console.log(`URL mode: QR v${generated.qr.version}, ${read.text.length} characters`);
 });
 
+test('a format-5 VVC URL-mode QR prints, reads back and decodes to identical pixels', async () => {
+  const width = 128, height = 96;
+  const data = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      const bar = ((x >> 4) + (y >> 4)) % 2 === 0;
+      const stripe = (x % 8) < 2 && (y % 12) < 8;
+      data[i] = stripe ? 20 : bar ? 245 : 30;
+      data[i + 1] = stripe ? 40 : bar ? 245 : 150;
+      data[i + 2] = stripe ? 60 : bar ? 245 : 220;
+      data[i + 3] = 255;
+    }
+  }
+  const generated = await lib.encode({ data, width, height },
+    { ecLevel: 'M', effort: 'max', maxEdge: 128, maxBytes: 400, url: APP_URL });
+  assert.equal(generated.image.format, 5);
+  assert.ok(generated.rgba && !generated.avif);
+  const read = await readQr(renderPixels(generated.qr, 576));
+  assert.equal(read.text, generated.text);
+  const { payload, image } = await lib.decode(new URL(read.text).href);
+  assert.deepEqual(payload, generated.payload);
+  assert.equal(image.format, 5);
+  assert.deepEqual(image.rgba.data, generated.rgba.data);
+  console.log(`VVC format 5 URL mode: QR v${generated.qr.version}, ${payload.length} B, ` +
+    `${image.width}x${image.height}, SSIMULACRA2 ${generated.image.score.toFixed(2)}`);
+});
+
 test('the service worker precaches the whole library for offline links', async () => {
   const source = await readFile(new URL('sw.js', site), 'utf8');
   // The build inlines the precache list as a JSON array of site-relative paths.
   const assets = JSON.parse(source.match(/\[("[^\]]*")\]/)[0]);
   for (const name of ['index.js', 'browser.js', 'read.js', 'encode-worker.js', 'read-worker.js',
-    'pix2qr_core.wasm', 'p2q_av1.wasm', 'zxing_reader.wasm']) {
+    'pix2qr_core.wasm', 'p2q_av1.wasm', 'p2q_vvc.wasm', 'p2q_vvdec.wasm', 'zxing_reader.wasm']) {
     assert.ok(assets.includes(`lib/v${version}/${name}`), name);
   }
   assert.ok(assets.includes('index.html'));

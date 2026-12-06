@@ -22,6 +22,8 @@
     },
     "./pix2qr_core.wasm": "./dist/pix2qr_core.wasm",
     "./p2q_av1.wasm": "./dist/p2q_av1.wasm",
+    "./p2q_vvc.wasm": "./dist/p2q_vvc.wasm",
+    "./p2q_vvdec.wasm": "./dist/p2q_vvdec.wasm",
     "./zxing_reader.wasm": "./dist/zxing_reader.wasm"
   },
   "files": [
@@ -31,7 +33,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/build.mjs && node --test tests/sdk.test.mjs tests/read.test.mjs tests/runtimes.test.mjs",
+    "test": "node scripts/build.mjs && node --test tests/sdk.test.mjs tests/read.test.mjs tests/runtimes.test.mjs tests/vvc.test.mjs",
     "bench": "node scripts/bench.mjs"
   },
   "devDependencies": {

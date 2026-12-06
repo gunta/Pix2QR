@@ -25,6 +25,7 @@ fn options(effort: Effort) -> Options {
         grayscale: false,
         effort,
         max_edge: 384,
+        vvc: false,
     }
 }
 
@@ -63,6 +64,7 @@ fn result_fits_at_the_lowest_fitting_quantizer_of_its_speed() {
                     && (image.quantizer == 0
                         || encoded_len(width, height, image.quantizer - 1, speed, option) > BUDGET)
                     && attempts.contains(&Attempt {
+                        vvc: false,
                         width,
                         height,
                         quantizer: image.quantizer,
@@ -237,4 +239,76 @@ fn encoder_failure_is_an_encoder_error() {
     );
     assert_eq!(result.unwrap_err(), Error::EncoderError);
     assert_eq!(take_attempts().len(), 1);
+}
+
+fn vvc_options(effort: Effort, grayscale: bool) -> Options {
+    Options {
+        grayscale,
+        effort,
+        max_edge: 384,
+        vvc: true,
+    }
+}
+
+#[test]
+fn vvc_runs_only_when_enabled_at_efforts_max_and_exhaustive() {
+    for effort in [Effort::Fast, Effort::Balanced, Effort::Max, Effort::Exhaustive] {
+        for vvc in [false, true] {
+            let (image, attempts) = run(SOURCE, &Options { vvc, ..options(effort) }, BUDGET);
+            let image = image.unwrap();
+            let searched = attempts.iter().any(|a| a.vvc);
+            assert_eq!(searched, vvc && effort.vvc_pass().is_some(), "{effort:?} vvc={vvc}");
+            if !searched {
+                assert_eq!(image.codec, Codec::Av1);
+            }
+        }
+    }
+}
+
+#[test]
+fn the_best_score_over_both_codecs_wins() {
+    // The fake VVC encoder makes smaller, cleaner pictures, so it must win.
+    let (image, _) = run(SOURCE, &vvc_options(Effort::Exhaustive, false), BUDGET);
+    let image = image.unwrap();
+    assert_eq!(image.codec, Codec::Vvc);
+    assert_eq!(image.codec.format(), crate::qv::IMAGE_FORMAT_VVC);
+    let (av1, _) = run(SOURCE, &options(Effort::Exhaustive), BUDGET);
+    assert!(image.score > av1.unwrap().score);
+}
+
+#[test]
+fn vvc_searches_whole_qps_without_qpa_and_quarter_steps_with_it() {
+    let (_, attempts) = run(SOURCE, &vvc_options(Effort::Max, false), BUDGET);
+    let vvc: Vec<_> = attempts.iter().filter(|a| a.vvc).collect();
+    assert!(vvc.iter().any(|a| a.options & VVC_QPA != 0 && a.quantizer % 4 != 0));
+    for a in &vvc {
+        assert_eq!(a.options & 3, Chroma::Yuv420 as c_int);
+        assert_eq!(a.options & TEN_BIT, TEN_BIT);
+        assert!(a.quantizer <= VVC_MAX_QUANTIZER);
+        if a.options & VVC_QPA == 0 {
+            assert_eq!(a.quantizer % 4, 0, "{a:?}");
+        }
+        assert!([VVC_SEARCH_PRESET, VVC_FINAL_PRESET].contains(&a.speed));
+    }
+}
+
+#[test]
+fn vvc_max_revisits_its_leaders_at_the_final_preset() {
+    let (_, attempts) = run(SOURCE, &vvc_options(Effort::Max, false), BUDGET);
+    let revisited: BTreeSet<(u32, u32, c_int)> = attempts
+        .iter()
+        .filter(|a| a.vvc && a.speed == VVC_FINAL_PRESET)
+        .map(|a| (a.width, a.height, a.options))
+        .collect();
+    assert_eq!(revisited.len(), VVC_MAX_LEADERS);
+}
+
+#[test]
+fn vvc_grayscale_codes_monochrome() {
+    let (image, attempts) = run(SOURCE, &vvc_options(Effort::Max, true), BUDGET);
+    image.unwrap();
+    assert!(attempts
+        .iter()
+        .filter(|a| a.vvc)
+        .all(|a| a.options & 3 == Chroma::Yuv400 as c_int && a.gray_input));
 }

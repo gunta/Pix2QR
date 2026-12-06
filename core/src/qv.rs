@@ -10,6 +10,8 @@ pub const IMAGE_FORMAT_JPEG: u8 = 2;
 pub const IMAGE_FORMAT_AVIF: u8 = 3;
 /// Bare AV1 still-picture OBUs (`crate::av1`), written by Pix2QR 2.
 pub const IMAGE_FORMAT_AV1: u8 = 4;
+/// VVC still without parameter sets (`crate::vvc`), written by Pix2QR 2.1.
+pub const IMAGE_FORMAT_VVC: u8 = 5;
 
 const MAGIC: [u8; 2] = *b"QV";
 const HEADER_LEN: usize = 3;

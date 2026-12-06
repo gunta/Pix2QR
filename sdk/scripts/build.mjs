@@ -1,4 +1,4 @@
-// Build dist/: the core wasm (cargo), the committed AV1 encoder wasm, the
+// Build dist/: the core wasm (cargo), the committed AV1 and VVC wasm, the
 // zxing reader wasm, one ES module bundle per entry point and declarations.
 import { spawn } from 'node:child_process';
 import { copyFile, mkdir, rm } from 'node:fs/promises';
@@ -48,6 +48,8 @@ await build({
 await Promise.all([
   copyFile(path('.core-target/wasm32-unknown-unknown/release/pix2qr_core.wasm'), `${dist}pix2qr_core.wasm`),
   copyFile(path('../encoders/av1/p2q_av1.wasm'), `${dist}p2q_av1.wasm`),
+  copyFile(path('../encoders/vvc/p2q_vvc.wasm'), `${dist}p2q_vvc.wasm`),
+  copyFile(path('../encoders/vvc/p2q_vvdec.wasm'), `${dist}p2q_vvdec.wasm`),
   copyFile(fileURLToPath(import.meta.resolve('zxing-wasm/reader/zxing_reader.wasm')), `${dist}zxing_reader.wasm`),
   copyFile(path('THIRD_PARTY_NOTICES'), `${dist}THIRD_PARTY_NOTICES`),
 ]);
