@@ -3,8 +3,23 @@ name = "pix2qr-core"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "Pix2QR shared core: QV format I/O for encoded images"
+description = "Pix2QR shared core: QV format I/O and the AV1 rate-distortion search"
 
 [lib]
 name = "pix2qr_core"
 crate-type = ["rlib", "cdylib", "staticlib"]
+
+[dependencies]
+fast-ssim2 = { version = "0.9.1", default-features = false }
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+
+# The search runs SSIMULACRA2 and resampling dozens of times per test.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3

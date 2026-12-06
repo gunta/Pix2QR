@@ -1,9 +1,9 @@
-import type { QrMatrix } from '../lib/index.js';
+import type { QrMatrix, Rgba } from '../../sdk/src/index.js';
 import { qrDotLayout } from './print.js';
 import type { PrintWidth } from './settings.js';
 
-export function drawQr(canvas: HTMLCanvasElement, matrix: QrMatrix, width: PrintWidth): void {
-  const { dots, offset } = qrDotLayout(matrix.size, width);
+export function drawQr(canvas: HTMLCanvasElement, matrix: QrMatrix, width: PrintWidth, quietZone?: number): void {
+  const { dots, offset } = qrDotLayout(matrix.size, width, quietZone);
 
   canvas.width = width;
   canvas.height = width;
@@ -31,9 +31,36 @@ export function toPng(canvas: HTMLCanvasElement): Promise<Blob> {
   });
 }
 
+export async function rgbaToPng({ data, width, height }: Rgba): Promise<Blob> {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Canvas is unavailable');
+  try {
+    const clamped = data instanceof Uint8ClampedArray ? data : new Uint8ClampedArray(data);
+    context.putImageData(new ImageData(clamped as Uint8ClampedArray<ArrayBuffer>, width, height), 0, 0);
+    return await toPng(canvas);
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
+export function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error('Could not read blob as data URL'));
+    reader.readAsDataURL(blob);
+  });
+}
+
 const saveCounts = new Map<string, number>();
 
-export function nextOutputName(extension: 'png' | 'avif'): string {
+export type OutputExtension = 'png' | 'avif' | 'webp' | 'jpg' | 'svg';
+
+export function nextOutputName(extension: OutputExtension): string {
   const now = new Date();
   const pad = (part: number) => String(part).padStart(2, '0');
   const day = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;

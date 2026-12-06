@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Pix2QR",
-  "short_name": "Pix2QR",
+  "name": "Pix2QR-G",
+  "short_name": "Pix2QR-G",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

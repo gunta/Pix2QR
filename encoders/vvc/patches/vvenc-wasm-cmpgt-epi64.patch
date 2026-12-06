@@ -1,0 +1,13 @@
+diff --git a/source/Lib/CommonLib/x86/DepQuantX86.h b/source/Lib/CommonLib/x86/DepQuantX86.h
+index 3a8c51e..9d98a8f 100644
+--- a/source/Lib/CommonLib/x86/DepQuantX86.h
++++ b/source/Lib/CommonLib/x86/DepQuantX86.h
+@@ -57,7 +57,7 @@ POSSIBILITY OF SUCH DAMAGE.
+ //! \{
+ namespace vvenc {
+ 
+-#if USE_SSE41 && defined( REAL_TARGET_X86 )
++#if USE_SSE41 && ( defined( REAL_TARGET_X86 ) || defined( REAL_TARGET_WASM ) )
+ #define _my_cmpgt_epi64( a, b ) simde_mm_cmpgt_epi64( a, b )
+ #else
+ #define _my_cmpgt_epi64( a, b ) _mm_cmpgt_epi64( a, b )

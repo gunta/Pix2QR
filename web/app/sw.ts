@@ -27,6 +27,8 @@ sw.addEventListener('fetch', event => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
+  // Request URLs keep the fragment, where URL-mode links carry the photo.
+  url.hash = '';
   if (request.mode === 'navigate') url.search = '';
   const asset = url.href === scope ? app : url.href;
   if (!assets.has(asset)) return;

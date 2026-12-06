@@ -1,18 +1,30 @@
-import type { QrMatrix, QrReadResult } from '../lib/index.js';
+import type { DecodedImage, ImageMime, ParsedOverlay, QrMatrix, Rgba } from '../../sdk/src/index.js';
+import type { QrRead } from '../../sdk/src/read.js';
 import { byId } from './dom.js';
 import { translate, type Message } from './i18n.js';
+import { type Library, payloadOf } from './library.js';
 import { clipboardImage, readPhoto } from './photo-import.js';
-import { downloadFile, downloadPng, drawQr, nextOutputName, nextPngName, toPng } from './qr-output.js';
+import {
+  blobToDataUrl, downloadFile, downloadPng, drawQr, nextOutputName, nextPngName,
+  type OutputExtension, rgbaToPng, toPng,
+} from './qr-output.js';
 import type { PrintWidth, Settings } from './settings.js';
 import { connectViewer } from './viewer.js';
 
-type Library = typeof import('../lib/index.js');
-
 interface ReadResult {
   photo: Blob;
+  extension: OutputExtension;
+  rasterBlob: Blob;
+  rgba?: Rgba;
+  overlay?: ParsedOverlay;
   qr?: QrMatrix;
   png?: Blob;
+  enhanced: boolean;
 }
+
+const EXTENSION: Record<ImageMime, OutputExtension> = {
+  'image/avif': 'avif', 'image/webp': 'webp', 'image/jpeg': 'jpg', 'image/svg+xml': 'svg',
+};
 
 export function connectQrImport(
   getLibrary: () => Library | undefined,
@@ -35,6 +47,7 @@ export function connectQrImport(
   const saveQr = byId<HTMLButtonElement>('save-rescue');
   const shareQr = byId<HTMLButtonElement>('share-rescue');
   const print = byId<HTMLButtonElement>('print-rescue');
+  const enhanceDetail = byId<HTMLButtonElement>('enhance-detail');
   const status = byId('read-status');
   const resultStatus = byId('read-result-status');
   const viewer = connectViewer('read-preview', 'read-preview-error');
@@ -76,6 +89,8 @@ export function connectQrImport(
     canvas.width = 0;
     canvas.height = 0;
     print.disabled = true;
+    enhanceDetail.disabled = false;
+    enhanceDetail.hidden = false;
     resultCard.hidden = true;
     inputCard.hidden = false;
     report(getLibrary() ? null : message);
@@ -116,29 +131,86 @@ export function connectQrImport(
     selectFile.focus();
   }
 
-  async function acceptQr(lib: Library, run: AbortController, { payload, ecLevel }: QrReadResult) {
-    // Extraction validates the entire QV payload before copying out the image.
-    const avif = await lib.extractImage(payload, run.signal);
-    run.signal.throwIfAborted();
-    let qr: QrMatrix | undefined;
-    let rescueError: Message | null = 'rescueNoLevel';
-    if (ecLevel) {
-      try {
-        qr = lib.payloadToQr(payload, ecLevel);
-        rescueError = null;
-      } catch {
-        rescueError = 'rescueFailed';
-      }
+  async function showPhoto(
+    lib: Library,
+    image: DecodedImage,
+    overlay: ParsedOverlay | undefined,
+    qr: QrMatrix | undefined,
+    rescueError: Message | null,
+    run: AbortController,
+  ) {
+    let rasterBlob: Blob;
+    let extension: OutputExtension;
+    if (image.rgba) {
+      rasterBlob = await rgbaToPng(image.rgba);
+      extension = 'png';
+    } else if (image.mime) {
+      rasterBlob = new Blob([image.file as Uint8Array<ArrayBuffer>], { type: image.mime });
+      extension = EXTENSION[image.mime];
+    } else {
+      throw new Error('Unsupported image format');
     }
+    if (scan !== run) return;
+
+    let photo = rasterBlob;
+    let svg: SVGSVGElement | undefined;
+    if (overlay && image.width && image.height) {
+      const imageUrl = await blobToDataUrl(rasterBlob);
+      if (scan !== run) return;
+      svg = lib.renderOverlaySvg(overlay, { imageUrl, width: image.width, height: image.height });
+      photo = lib.overlaySvgToBlob(svg);
+      extension = 'svg';
+    }
+
     stopScan();
-    result = { photo: new Blob([avif], { type: 'image/avif' }), qr };
-    viewer.show(result.photo);
+    result = { photo, extension, rasterBlob, rgba: image.rgba, overlay, qr, enhanced: false };
+    enhanceDetail.disabled = false;
+    enhanceDetail.hidden = image.format === 6;
+    if (svg) viewer.showSvg(svg);
+    else viewer.show(result.photo);
     inputCard.hidden = true;
     resultCard.hidden = false;
     rescue.hidden = !qr;
     report(rescueError);
     byId('read-result-title').focus();
     void renderPng();
+  }
+
+  /** Binary QRs hold QV bytes; URL-mode QRs hold a link with QV in base42 after `#`. */
+  async function acceptQr(lib: Library, run: AbortController, read: QrRead) {
+    const found = payloadOf(lib, read);
+    if (!found) throw new Error('Not a Pix2QR code');
+    // Decoding validates the entire QV payload before it returns the image.
+    const { image, overlay } = await lib.decode(found.payload);
+    run.signal.throwIfAborted();
+    if (!image) throw new Error('No photo in the QR code');
+    let qr: QrMatrix | undefined;
+    let rescueError: Message | null = 'rescueNoLevel';
+    if (read.ecLevel) {
+      try {
+        qr = found.url ? lib.urlToQr(found.url, read.ecLevel) : lib.payloadToQr(found.payload, read.ecLevel);
+        rescueError = null;
+      } catch {
+        rescueError = 'rescueFailed';
+      }
+    }
+    await showPhoto(lib, image, overlay, qr, rescueError, run);
+  }
+
+  /** Show the photo of a URL-mode link. The link carries no correction level to rescue. */
+  async function showLink(text: string) {
+    const lib = getLibrary();
+    if (!lib) return;
+    const run = beginScan();
+    report('readingQr');
+    try {
+      const { image, overlay } = await lib.decode(text);
+      if (scan !== run) return;
+      if (!image) throw new Error('No photo in the link');
+      await showPhoto(lib, image, overlay, undefined, null, run);
+    } catch {
+      fail(run, 'readFailed');
+    }
   }
 
   async function readFile(image: File, lib: Library) {
@@ -188,8 +260,11 @@ export function connectQrImport(
     report('cameraStarting');
 
     try {
+      // A photo QR is version 40 (185 modules with the quiet zone). Reads become
+      // reliable from about 4 camera pixels per module (bench/print_scan.py), which
+      // 1080p only reaches when the phone is closer than most cameras can focus.
       const opened = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
+        video: { facingMode: 'environment', width: { ideal: 3840 }, height: { ideal: 2160 } },
         audio: false,
       });
       if (signal.aborted) {
@@ -258,7 +333,44 @@ export function connectQrImport(
     });
   }
   byId('save-photo').addEventListener('click', () => {
-    if (result) downloadFile(result.photo, nextOutputName('avif'));
+    if (result) downloadFile(result.photo, nextOutputName(result.extension));
+  });
+  enhanceDetail.addEventListener('click', async () => {
+    const lib = getLibrary();
+    const current = result;
+    if (!lib || !current || current.enhanced) return;
+    enhanceDetail.disabled = true;
+    report('enhancingDetail');
+    try {
+      const source = current.rgba ?? await readPhoto(current.rasterBlob, Infinity, new AbortController().signal);
+      if (result !== current) return;
+      const upscaled = await lib.upscaleSr(source);
+      if (result !== current) return;
+      const enhancedPng = await rgbaToPng(upscaled);
+      if (result !== current) return;
+      if (current.overlay) {
+        const imageUrl = await blobToDataUrl(enhancedPng);
+        if (result !== current) return;
+        const svg = lib.renderOverlaySvg(current.overlay, {
+          imageUrl, width: upscaled.width, height: upscaled.height,
+        });
+        current.photo = lib.overlaySvgToBlob(svg);
+        current.extension = 'svg';
+        viewer.showSvg(svg);
+      } else {
+        current.photo = enhancedPng;
+        current.extension = 'png';
+        viewer.show(enhancedPng);
+      }
+      current.enhanced = true;
+      enhanceDetail.hidden = true;
+      report(null);
+    } catch {
+      if (result === current) {
+        enhanceDetail.disabled = false;
+        report('enhanceFailed');
+      }
+    }
   });
   saveQr.addEventListener('click', () => {
     if (result?.png) downloadPng(result.png);
@@ -290,7 +402,7 @@ export function connectQrImport(
   });
 
   return {
-    reset, localize, renderPng,
+    reset, localize, renderPng, showLink,
     enable() {
       controls.disabled = false;
       pasteBox.contentEditable = 'plaintext-only';

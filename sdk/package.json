@@ -1,0 +1,45 @@
+{
+  "name": "pix2qr",
+  "version": "2.0.0",
+  "description": "A photo in one QR code: AV1 still search, QV payloads and URL-mode QR for browsers, Workers, Node, Deno and Bun",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./read": {
+      "types": "./dist/read.d.ts",
+      "default": "./dist/read.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "default": "./dist/browser.js"
+    },
+    "./pix2qr_core.wasm": "./dist/pix2qr_core.wasm",
+    "./p2q_av1.wasm": "./dist/p2q_av1.wasm",
+    "./p2q_vvc.wasm": "./dist/p2q_vvc.wasm",
+    "./p2q_vvdec.wasm": "./dist/p2q_vvdec.wasm",
+    "./span_ch48_x4.f16": "./dist/span_ch48_x4.f16",
+    "./zxing_reader.wasm": "./dist/zxing_reader.wasm"
+  },
+  "files": [
+    "dist",
+    "THIRD_PARTY_NOTICES"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/build.mjs && node --test tests/sdk.test.mjs tests/read.test.mjs tests/runtimes.test.mjs tests/vvc.test.mjs tests/overlay.test.mjs tests/sr.test.mjs tests/svg.test.mjs",
+    "bench": "node scripts/bench.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3",
+    "zxing-wasm": "3.1.6"
+  }
+}

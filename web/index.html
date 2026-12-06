@@ -52,6 +52,61 @@
             <p id="status" class="status" role="status"></p>
           </div>
 
+          <section id="overlay-editor" class="card overlay-editor" aria-labelledby="overlay-editor-title" hidden>
+            <h2 id="overlay-editor-title" data-i18n="overlayEditorTitle" tabindex="-1"></h2>
+            <p class="muted" data-i18n="overlayEditorHint"></p>
+            <div class="overlay-toolbar" role="toolbar">
+              <button type="button" id="tool-text" aria-pressed="true" data-i18n="overlayToolText"></button>
+              <button type="button" id="tool-icon" aria-pressed="false" data-i18n="overlayToolIcon"></button>
+              <button type="button" id="tool-route" aria-pressed="false" data-i18n="overlayToolRoute"></button>
+            </div>
+            <div id="overlay-text-controls" class="overlay-panel">
+              <input type="text" id="ov-text" data-i18n-placeholder="overlayTextPlaceholder" autocomplete="off">
+              <div class="overlay-row">
+                <label><span data-i18n="overlayColor"></span><input type="color" id="ov-text-color" value="#111111"></label>
+                <label><span data-i18n="overlayWeight"></span>
+                  <select id="ov-text-weight">
+                    <option value="400">400</option>
+                    <option value="600">600</option>
+                    <option value="700" selected>700</option>
+                    <option value="800">800</option>
+                    <option value="900">900</option>
+                  </select>
+                </label>
+                <label><span data-i18n="overlayFont"></span><select id="ov-text-family"></select></label>
+                <label class="check"><input type="checkbox" id="ov-text-vertical"><span data-i18n="overlayVertical"></span></label>
+              </div>
+            </div>
+            <div id="overlay-icon-controls" class="overlay-panel" hidden>
+              <div class="overlay-row">
+                <label><span data-i18n="overlayIconKind"></span><select id="ov-icon-id"></select></label>
+                <label><span data-i18n="overlayIconStyle"></span><select id="ov-icon-style"></select></label>
+                <label><span data-i18n="overlayColor"></span><input type="color" id="ov-icon-color" value="#cc0000"></label>
+                <label><span data-i18n="overlaySize"></span><input type="range" id="ov-icon-size" min="16" max="120" value="44"></label>
+              </div>
+            </div>
+            <div id="overlay-route-controls" class="overlay-panel" hidden>
+              <div class="overlay-row">
+                <label><span data-i18n="overlayColor"></span><input type="color" id="ov-route-color" value="#dd0000"></label>
+                <label><span data-i18n="overlayWidth"></span><input type="range" id="ov-route-width" min="2" max="15" value="6"></label>
+                <label class="check"><input type="checkbox" id="ov-route-arrow" checked><span data-i18n="overlayArrow"></span></label>
+                <label class="check"><input type="checkbox" id="ov-route-smooth" checked><span data-i18n="overlaySmooth"></span></label>
+                <label class="check"><input type="checkbox" id="ov-route-halo" checked><span data-i18n="overlayHalo"></span></label>
+                <label class="check"><input type="checkbox" id="ov-route-dashed"><span data-i18n="overlayDashed"></span></label>
+                <button type="button" id="ov-route-finish" disabled data-i18n="overlayFinishRoute"></button>
+              </div>
+            </div>
+            <div id="overlay-stage" class="overlay-stage"></div>
+            <p id="overlay-budget" class="muted overlay-budget"></p>
+            <ul id="overlay-items" class="overlay-items"></ul>
+            <label class="check"><input type="checkbox" id="ov-inpaint" checked><span data-i18n="overlayInpaint"></span></label>
+            <div class="actions">
+              <button type="button" class="primary" id="overlay-encode" data-i18n="overlayCreateQr"></button>
+              <button type="button" id="overlay-skip" data-i18n="overlaySkip"></button>
+              <button type="button" id="overlay-cancel" data-i18n="reset"></button>
+            </div>
+          </section>
+
           <div id="progress" class="card progress-card" hidden>
             <div class="loading-heart" aria-hidden="true">♥</div>
             <p id="progress-status" class="status" role="status"></p>
@@ -64,6 +119,7 @@
               data-i18n-label="qrLabel"></canvas>
             <div class="actions">
               <button type="button" class="primary" id="save" data-i18n="save" disabled></button>
+              <button type="button" id="save-svg" data-i18n="saveSvg" hidden></button>
               <button type="button" id="share" data-i18n="share" disabled></button>
               <button type="button" id="copy" data-i18n="copy" disabled></button>
               <button type="button" id="print" data-i18n="print" disabled></button>
@@ -76,9 +132,8 @@
               </div>
               <meter id="capacity" min="0" max="1" value="0"></meter>
               <p id="fit-details"></p>
-              <p id="quality-adjusted" data-i18n="qualityAdjusted" hidden></p>
-              <p id="resolution-adjusted" data-i18n="resolutionAdjusted" hidden></p>
               <p id="grayscale-applied" data-i18n="grayscaleApplied" hidden></p>
+              <p id="url-mode-applied" data-i18n="urlModeApplied" hidden></p>
             </div>
             <div class="preview">
               <h3 data-i18n="previewTitle"></h3>
@@ -112,7 +167,10 @@
             <div class="preview read-photo">
               <img id="read-preview" data-i18n-alt="previewAlt" hidden>
               <p id="read-preview-error" role="status" data-i18n="readPreviewFailed" hidden></p>
-              <button type="button" class="primary" id="save-photo" data-i18n="savePhoto"></button>
+              <div class="actions">
+                <button type="button" class="primary" id="save-photo" data-i18n="savePhoto"></button>
+                <button type="button" id="enhance-detail" data-i18n="enhanceDetail"></button>
+              </div>
             </div>
             <section id="rescue-qr" class="rescue" aria-labelledby="rescue-title">
               <h3 id="rescue-title" data-i18n="rescueTitle"></h3>
@@ -144,13 +202,19 @@
             <option value="576" data-i18n="print576"></option>
           </select>
           <div id="create-settings">
+            <label class="check"><input type="checkbox" id="url-mode"><span data-i18n="urlMode"></span></label>
+            <label class="check"><input type="checkbox" id="layered-editor"><span data-i18n="layeredEditor"></span></label>
+            <label class="check"><input type="checkbox" id="svg-only"><span data-i18n="svgOnlyMode"></span></label>
+            <label for="effort" data-i18n="effort"></label>
+            <select id="effort">
+              <option value="balanced" data-i18n="effortBalanced"></option>
+              <option value="max" data-i18n="effortMax"></option>
+              <option value="exhaustive" data-i18n="effortExhaustive"></option>
+            </select>
             <details class="advanced">
               <summary><span data-i18n="advanced"></span></summary>
-              <label for="strategy" data-i18n="strategy"></label>
-              <select id="strategy">
-                <option value="quality" data-i18n="quality"></option>
-                <option value="resolution" data-i18n="resolution"></option>
-              </select>
+              <label class="check"><input type="checkbox" id="vvc-mode"><span data-i18n="vvcMode"></span></label>
+              <label class="check"><input type="checkbox" id="paper-margin"><span data-i18n="paperMargin"></span></label>
               <label class="check"><input type="checkbox" id="grayscale"><span data-i18n="grayscale"></span></label>
               <label for="ec-level" data-i18n="ecLevel"></label>
               <select id="ec-level">

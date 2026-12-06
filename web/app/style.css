@@ -309,10 +309,14 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .fit p + p { color: var(--muted); }
 
 .preview { margin-top: 1.05rem; }
-.preview img {
+/* Stills are often 128 to 256 px; show them at the 384 px reference they were scored at. */
+.preview img,
+.preview svg {
   display: block;
-  max-width: min(100%, 384px);
+  width: min(100%, 384px);
+  height: auto;
   max-height: 16rem;
+  object-fit: contain;
   margin: 0.5rem auto 0;
   border-radius: 0.7rem;
 }
@@ -427,4 +431,81 @@ summary {
 
 @media (prefers-reduced-motion: reduce) {
   .loading-heart { animation: none; }
+}
+
+.overlay-editor { text-align: left; }
+.overlay-toolbar { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 0.8rem; }
+.overlay-toolbar button[aria-pressed="true"] {
+  border-color: var(--berry);
+  background: var(--rose);
+  color: var(--berry);
+}
+.overlay-panel {
+  margin-top: 0.65rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.85rem;
+  background: var(--lilac);
+}
+.overlay-panel input[type="text"] {
+  width: 100%;
+  min-height: 2.35rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid #c8b2d8;
+  border-radius: 0.6rem;
+  background: #fff;
+}
+.overlay-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: center;
+  margin-top: 0.5rem;
+  font-size: 0.88rem;
+}
+.overlay-row label { display: inline-flex; gap: 0.3rem; align-items: center; }
+.overlay-stage {
+  position: relative;
+  margin-top: 0.85rem;
+  border: 2px solid var(--edge);
+  border-radius: 0.75rem;
+  overflow: hidden;
+  background: #fff;
+  cursor: crosshair;
+  touch-action: none;
+}
+.overlay-stage svg { display: block; width: 100%; height: auto; user-select: none; }
+.overlay-drag-box {
+  position: absolute;
+  border: 2px dashed var(--berry);
+  background: #86246222;
+  pointer-events: none;
+}
+.overlay-budget { margin-top: 0.55rem; font-size: 0.9rem; font-weight: 700; }
+.overlay-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.5rem 0 0.7rem;
+  padding: 0;
+  list-style: none;
+}
+.overlay-items li {
+  display: inline-flex;
+  gap: 0.3rem;
+  align-items: center;
+  padding: 0.15rem 0.55rem;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 0.84rem;
+}
+.overlay-items li button {
+  min-height: 0;
+  padding: 0 0.3rem;
+  border: 0;
+  background: transparent;
+  color: var(--berry);
+  font-size: 1rem;
+  line-height: 1;
 }

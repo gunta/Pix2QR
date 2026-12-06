@@ -1,0 +1,16 @@
+diff --git a/source/Lib/CommonLib/LoopFilter.cpp b/source/Lib/CommonLib/LoopFilter.cpp
+index 53b612e..983d3d5 100644
+--- a/source/Lib/CommonLib/LoopFilter.cpp
++++ b/source/Lib/CommonLib/LoopFilter.cpp
+@@ -461,6 +461,11 @@ void LoopFilter::xDeblockArea( const CodingStructure& cs, const UnitArea& area,
+   }
+ }
+ 
++// EncSlice calls both directions; instantiate them here so the definition is emitted
++// even when every use in this file is inlined (wasm -O3 drops the implicit instances).
++template void LoopFilter::xDeblockArea<EDGE_VER>( const CodingStructure&, const UnitArea&, const ChannelType, PelUnitBuf& ) const;
++template void LoopFilter::xDeblockArea<EDGE_HOR>( const CodingStructure&, const UnitArea&, const ChannelType, PelUnitBuf& ) const;
++
+ void LoopFilter::getMaxFilterLength( const CodingUnit& cu, int& maxFilterLenghtLumaHor, int& maxFilterLenghtLumaVer )
+ {
+   const Area&            areal      = cu.blocks[COMP_Y];

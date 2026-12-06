@@ -1,145 +1,122 @@
-// npm run test:read builds the distribution first. FFmpeg decodes the encoder spike fixture.
+// npm run test:read builds the site first, then exercises the library as deployed.
 import assert from 'node:assert/strict';
-import { resolveObjectURL } from 'node:buffer';
-import { execFile } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
-import { isMainThread, parentPort, Worker as NodeWorker, workerData } from 'node:worker_threads';
+import { gunzipSync } from 'node:zlib';
 
-if (!isMainThread) {
-  globalThis.self = { postMessage: (message, transfers) => parentPort.postMessage(message, transfers) };
-  await import(workerData);
-  parentPort.on('message', data => self.onmessage({ data }));
-}
+const { version } = JSON.parse(await readFile(new URL('../../sdk/package.json', import.meta.url), 'utf8'));
+const site = new URL('../dist/', import.meta.url);
+const libDir = new URL(`lib/v${version}/`, site);
+const lib = await import(new URL('index.js', libDir));
+const { readQr } = await import(new URL('read.js', libDir));
+const APP_URL = 'https://tanep3.github.io/Pix2QR/';
 
 function renderPixels({ size, modules }, width) {
   const pixels = new Uint8ClampedArray(width * width * 4).fill(255);
-  const totalModules = size + 8;
-  const dots = Math.floor(width / totalModules);
-  const margin = Math.floor((width - totalModules * dots) / 2) + 4 * dots;
+  const dots = Math.floor(width / (size + 8));
+  const margin = Math.floor((width - (size + 8) * dots) / 2) + 4 * dots;
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       if (!modules[y * size + x]) continue;
-      const left = margin + x * dots;
-      const top = margin + y * dots;
       for (let dy = 0; dy < dots; dy++) {
-        for (let dx = 0; dx < dots; dx++) {
-          const offset = 4 * ((top + dy) * width + left + dx);
-          pixels.fill(0, offset, offset + 3);
-        }
+        const row = 4 * ((margin + y * dots + dy) * width + margin + x * dots);
+        for (let dx = 0; dx < dots; dx++) pixels.fill(0, row + 4 * dx, row + 4 * dx + 3);
       }
     }
   }
   return { data: pixels, width, height: width };
 }
 
-if (isMainThread) {
-  // Load the deployed JS files and run their Web Worker handlers in Node threads.
-  globalThis.Worker = class {
-    constructor(url) {
-      this.worker = new NodeWorker(new URL(import.meta.url), { workerData: url.href });
-      this.worker.on('message', data => this.onmessage?.({ data }));
-      this.worker.on('error', error => this.onerror?.(error));
-      this.worker.on('messageerror', error => this.onmessageerror?.(error));
+const fixture = new URL('../../sdk/tests/fixtures/hanabi-map.384x256.rgba.gz', import.meta.url);
+const photo = { data: gunzipSync(await readFile(fixture)), width: 384, height: 256 };
+
+test('binary QR codes print, read back and decode at both printer widths', async () => {
+  for (const ecLevel of ['M', 'Q']) {
+    const generated = await lib.encode(photo, { ecLevel, effort: 'fast' });
+    for (const width of [576, 384]) {
+      const read = await readQr(renderPixels(generated.qr, width));
+      assert.deepEqual(read.bytes, generated.payload);
+      assert.equal(read.ecLevel, ecLevel);
+      const { image } = await lib.decode(read.bytes);
+      assert.deepEqual(image.file, generated.avif);
+      assert.deepEqual([image.width, image.height], [generated.image.width, generated.image.height]);
     }
+    console.log(`EC ${ecLevel}, QR v${generated.qr.version}, ${generated.payload.length} bytes, ` +
+      `${generated.image.width}x${generated.image.height} ${generated.image.chroma}, ` +
+      `SSIMULACRA2 ${generated.image.score.toFixed(2)}`);
+  }
+});
 
-    postMessage(data, transfers) { this.worker.postMessage(data, transfers); }
-    terminate() { void this.worker.terminate(); }
-  };
+test('a URL-mode QR opens the app link and decodes from its fragment', async () => {
+  const generated = await lib.encode(photo, { ecLevel: 'M', effort: 'fast', url: APP_URL });
+  const read = await readQr(renderPixels(generated.qr, 576));
+  assert.equal(read.text, generated.text);
+  assert.ok(read.text.startsWith(`${APP_URL}#`));
+  const { payload, image } = await lib.decode(new URL(read.text).href);
+  assert.deepEqual(payload, generated.payload);
+  assert.deepEqual(image.file, generated.avif);
+  console.log(`URL mode: QR v${generated.qr.version}, ${read.text.length} characters`);
+});
 
-  const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  const libDir = new URL(`../dist/lib/v${version}/`, import.meta.url);
-  const lib = await import(new URL('index.js', libDir));
-  const { CoreError, PxStatus } = lib;
-  // Voice2QR v2 with one 1200 bps (6 byte) Codec2 frame.
-  const voiceOnly = Uint8Array.of(0x51, 0x56, 2, 1, 10, 0, 0xb0, 4, 1, 0, 1, 2, 3, 4, 5, 6);
-  const invalid = [
-    [new TextEncoder().encode('https://example.com/'), PxStatus.NotQv],
-    [Uint8Array.of(0x51, 0x56, 1), PxStatus.BadVersion],
-    [voiceOnly, PxStatus.NoImageSection],
-    [Uint8Array.of(0x51, 0x56, 2, 3, 2, 0, 3), PxStatus.Malformed],
-  ];
-
-  test('a separate library origin uses a module worker wrapper and releases it on abort', async () => {
-    const originalLocation = Object.getOwnPropertyDescriptor(globalThis, 'location');
-    const originalWorker = globalThis.Worker;
-    Object.defineProperty(globalThis, 'location', {
-      configurable: true, value: { origin: 'https://app.example.test' },
-    });
-    let entry;
-    let terminated = false;
-    globalThis.Worker = class {
-      constructor(url, options) {
-        entry = url;
-        assert.equal(options.type, 'module');
-      }
-      terminate() { terminated = true; }
-    };
-    const controller = new AbortController();
-    try {
-      lib.createQrReader(controller.signal);
-      assert.match(entry, /^blob:/);
-      const source = await resolveObjectURL(entry).text();
-      assert.equal(source, `import ${JSON.stringify(new URL('read-worker.js', libDir).href)};`);
-    } finally {
-      controller.abort();
-      globalThis.Worker = originalWorker;
-      if (originalLocation) Object.defineProperty(globalThis, 'location', originalLocation);
-      else delete globalThis.location;
+test('a format-5 VVC URL-mode QR prints, reads back and decodes to identical pixels', async () => {
+  const width = 128, height = 96;
+  const data = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      const bar = ((x >> 4) + (y >> 4)) % 2 === 0;
+      const stripe = (x % 8) < 2 && (y % 12) < 8;
+      data[i] = stripe ? 20 : bar ? 245 : 30;
+      data[i + 1] = stripe ? 40 : bar ? 245 : 150;
+      data[i + 2] = stripe ? 60 : bar ? 245 : 220;
+      data[i + 3] = 255;
     }
-    assert.ok(terminated);
-    assert.equal(resolveObjectURL(entry), undefined);
+  }
+  const generated = await lib.encode({ data, width, height },
+    { ecLevel: 'M', effort: 'max', maxEdge: 128, maxBytes: 400, url: APP_URL });
+  assert.equal(generated.image.format, 5);
+  assert.ok(generated.rgba && !generated.avif);
+  const read = await readQr(renderPixels(generated.qr, 576));
+  assert.equal(read.text, generated.text);
+  const { payload, image } = await lib.decode(new URL(read.text).href);
+  assert.deepEqual(payload, generated.payload);
+  assert.equal(image.format, 5);
+  assert.deepEqual(image.rgba.data, generated.rgba.data);
+  console.log(`VVC format 5 URL mode: QR v${generated.qr.version}, ${payload.length} B, ` +
+    `${image.width}x${image.height}, SSIMULACRA2 ${generated.image.score.toFixed(2)}`);
+});
+
+test('a format-6 SVG-only URL-mode QR prints, reads back and decodes to identical SVG', async () => {
+  const generated = await lib.encodeSvg(photo, {
+    ecLevel: 'M',
+    effort: 'fast',
+    mode: 'trace',
+    maxBytes: 1192,
+    url: APP_URL,
+    overlay: {
+      runs: [{ text: '花火大会', box: [0.2, 0.05, 0.6, 0.12], rgb: [255, 255, 255], weight: 800 }],
+    },
   });
+  assert.equal(generated.image.format, 6);
+  assert.ok(generated.svg?.includes('花火大会'));
+  const read = await readQr(renderPixels(generated.qr, 576));
+  assert.equal(read.text, generated.text);
+  const { payload, image } = await lib.decode(new URL(read.text).href);
+  assert.deepEqual(payload, generated.payload);
+  assert.equal(image.format, 6);
+  assert.equal(image.mime, 'image/svg+xml');
+  assert.equal(image.svg, generated.svg);
+  console.log(`SVG format 6 URL mode: QR v${generated.qr.version}, ${payload.length} B, ` +
+    `${generated.svg.length} B raw SVG`);
+});
 
-  test('the core bridge validates QV framing and preserves section order', async () => {
-    assert.deepEqual(await lib.inspect(voiceOnly),
-      { version: 2, sections: [{ type: 1, length: 10 }] });
-    assert.deepEqual(await lib.inspect(Uint8Array.of(0x51, 0x56, 2)), { version: 2, sections: [] });
-    for (const [payload, status] of invalid) {
-      await assert.rejects(lib.extractImage(payload), { name: 'CoreError', status });
-    }
-    const combined = Uint8Array.of(...voiceOnly, 3, 2, 0, 3, 0xff, 0x7f, 0, 0);
-    assert.deepEqual(await lib.inspect(combined), {
-      version: 2, sections: [{ type: 1, length: 10 }, { type: 3, length: 2 }, { type: 0x7f, length: 0 }],
-    });
-    assert.deepEqual(await lib.extractImage(combined), Uint8Array.of(0xff));
-  });
-
-  test('unagi.png survives QR reading and rescue without changing an AVIF byte', async () => {
-    const fixture = fileURLToPath(new URL('../../spikes/encoder-mediation/fixtures/unagi.png', import.meta.url));
-    const width = lib.INITIAL_EDGE;
-    const { stdout: data } = await promisify(execFile)('ffmpeg', [
-      '-v', 'error', '-nostdin', '-i', fixture, '-vf', `scale=${width}:-2:flags=lanczos`,
-      '-frames:v', '1', '-pix_fmt', 'rgba', '-f', 'rawvideo', 'pipe:1',
-    ], { encoding: 'buffer' });
-    const photo = { data, width, height: data.length / (width * 4) };
-    const controller = new AbortController();
-    const read = lib.createQrReader(controller.signal);
-    try {
-      assert.equal(await read({ data: new Uint8ClampedArray(64 * 64 * 4).fill(255),
-        width: 64, height: 64 }), null);
-      for (const ecLevel of ['M', 'Q']) {
-        const generated = await lib.createPhotoQr(photo, { ecLevel });
-        const decoded = await read(renderPixels(generated.qr, 576));
-        assert.ok(decoded);
-        assert.deepEqual(decoded.payload, generated.payload);
-        assert.equal(decoded.ecLevel, ecLevel);
-        const avif = await lib.extractImage(decoded.payload);
-        assert.deepEqual(avif, generated.avif);
-        const rescue = lib.payloadToQr(decoded.payload, decoded.ecLevel);
-        assert.deepEqual(await read(renderPixels(rescue, 384)), decoded);
-        console.log(`EC ${ecLevel}, QR v${generated.qr.version}, AVIF ${avif.length} bytes`);
-      }
-      for (const [payload, status] of invalid) {
-        const decoded = await read(renderPixels(lib.payloadToQr(payload), 384));
-        assert.ok(decoded);
-        await assert.rejects(lib.extractImage(decoded.payload),
-          error => error instanceof CoreError && error.status === status);
-      }
-    } finally {
-      controller.abort();
-    }
-  });
-}
+test('the service worker precaches the whole library for offline links', async () => {
+  const source = await readFile(new URL('sw.js', site), 'utf8');
+  // The build inlines the precache list as a JSON array of site-relative paths.
+  const assets = JSON.parse(source.match(/\[("[^\]]*")\]/)[0]);
+  for (const name of ['index.js', 'browser.js', 'read.js', 'encode-worker.js', 'read-worker.js',
+    'pix2qr_core.wasm', 'p2q_av1.wasm', 'p2q_vvc.wasm', 'p2q_vvdec.wasm', 'span_ch48_x4.f16', 'zxing_reader.wasm']) {
+    assert.ok(assets.includes(`lib/v${version}/${name}`), name);
+  }
+  assert.ok(assets.includes('index.html'));
+});
