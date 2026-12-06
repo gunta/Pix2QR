@@ -12,6 +12,7 @@ pub mod ffi;
 mod fit;
 pub mod qv;
 mod resize;
+mod sr;
 pub mod vvc;
 
 /// Errors returned by the core. The C ABI maps these onto [`ffi::PxStatus`].

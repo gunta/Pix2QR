@@ -102,6 +102,12 @@ PxStatus px_image_file(const uint8_t *data, size_t len, uint8_t *out,
 uint8_t *px_alloc(size_t len);
 void px_free(uint8_t *data, size_t len);
 
+/* Upscale tightly packed RGBA 4x with fused SPAN-ch48 x4 (P2SR v1 FP16
+ * weights). out must hold at least (width * 4) * (height * 4) * 4 bytes. */
+PxStatus px_sr_upscale(const uint8_t *rgba, uint32_t width, uint32_t height,
+                       const uint8_t *weights, size_t weights_len,
+                       uint8_t *out, size_t out_len);
+
 /* Supplied by the encoder binding (encoders/av1/p2q_av1.c). rgba is tightly
  * packed and opaque. quantizer is 0 to 63, speed 0 to 9. options: 1 = 4:0:0,
  * 2 = 4:4:4, neither = 4:2:0, plus 4 for 10-bit coding. Writes the bare OBUs

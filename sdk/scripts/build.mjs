@@ -50,6 +50,7 @@ await Promise.all([
   copyFile(path('../encoders/av1/p2q_av1.wasm'), `${dist}p2q_av1.wasm`),
   copyFile(path('../encoders/vvc/p2q_vvc.wasm'), `${dist}p2q_vvc.wasm`),
   copyFile(path('../encoders/vvc/p2q_vvdec.wasm'), `${dist}p2q_vvdec.wasm`),
+  copyFile(path('../encoders/sr/span_ch48_x4.f16'), `${dist}span_ch48_x4.f16`),
   copyFile(fileURLToPath(import.meta.resolve('zxing-wasm/reader/zxing_reader.wasm')), `${dist}zxing_reader.wasm`),
   copyFile(path('THIRD_PARTY_NOTICES'), `${dist}THIRD_PARTY_NOTICES`),
 ]);

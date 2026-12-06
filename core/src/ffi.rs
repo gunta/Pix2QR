@@ -1,6 +1,6 @@
 //! C ABI for the shared core. All output buffers are caller-owned.
 
-use crate::{av1, fit, qv, vvc, Error, Result};
+use crate::{av1, fit, qv, sr, vvc, Error, Result};
 use std::{
     alloc::{self, Layout},
     borrow::Cow,
@@ -346,6 +346,47 @@ pub extern "C" fn px_alloc(len: usize) -> *mut u8 {
 pub unsafe extern "C" fn px_free(data: *mut u8, len: usize) {
     if let (false, Ok(layout)) = (data.is_null(), Layout::array::<u8>(len)) {
         unsafe { alloc::dealloc(data, layout) };
+    }
+}
+
+/// Upscale tightly packed RGBA 4x using fused SPAN-ch48 x4 (`weights` = P2SR v1).
+/// `out` must hold at least `(width * 4) * (height * 4) * 4` bytes.
+///
+/// # Safety
+/// Pointers must address valid disjoint buffers of the stated lengths.
+#[no_mangle]
+pub unsafe extern "C" fn px_sr_upscale(
+    rgba: *const u8,
+    width: u32,
+    height: u32,
+    weights: *const u8,
+    weights_len: usize,
+    out: *mut u8,
+    out_len: usize,
+) -> PxStatus {
+    if rgba.is_null() || weights.is_null() || out.is_null() || width == 0 || height == 0 {
+        return PxStatus::InvalidArgument;
+    }
+    let Some(in_len) = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|p| p.checked_mul(4))
+    else {
+        return PxStatus::InvalidArgument;
+    };
+    let Some(req_out) = in_len.checked_mul(sr::SCALE * sr::SCALE) else {
+        return PxStatus::InvalidArgument;
+    };
+    if out_len < req_out {
+        return PxStatus::BufferTooSmall;
+    }
+    let rgba = unsafe { slice::from_raw_parts(rgba, in_len) };
+    let weights = unsafe { slice::from_raw_parts(weights, weights_len) };
+    match sr::upscale_span_x4(rgba, width as usize, height as usize, weights) {
+        Ok(upscaled) => {
+            unsafe { ptr::copy_nonoverlapping(upscaled.as_ptr(), out, upscaled.len()) };
+            PxStatus::Ok
+        }
+        Err(error) => error.into(),
     }
 }
 

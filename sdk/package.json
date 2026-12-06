@@ -24,6 +24,7 @@
     "./p2q_av1.wasm": "./dist/p2q_av1.wasm",
     "./p2q_vvc.wasm": "./dist/p2q_vvc.wasm",
     "./p2q_vvdec.wasm": "./dist/p2q_vvdec.wasm",
+    "./span_ch48_x4.f16": "./dist/span_ch48_x4.f16",
     "./zxing_reader.wasm": "./dist/zxing_reader.wasm"
   },
   "files": [
@@ -33,7 +34,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/build.mjs && node --test tests/sdk.test.mjs tests/read.test.mjs tests/runtimes.test.mjs tests/vvc.test.mjs tests/overlay.test.mjs",
+    "test": "node scripts/build.mjs && node --test tests/sdk.test.mjs tests/read.test.mjs tests/runtimes.test.mjs tests/vvc.test.mjs tests/overlay.test.mjs tests/sr.test.mjs",
     "bench": "node scripts/bench.mjs"
   },
   "devDependencies": {

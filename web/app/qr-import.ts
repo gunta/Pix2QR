@@ -1,4 +1,4 @@
-import type { DecodedImage, ImageMime, ParsedOverlay, QrMatrix } from '../../sdk/src/index.js';
+import type { DecodedImage, ImageMime, ParsedOverlay, QrMatrix, Rgba } from '../../sdk/src/index.js';
 import type { QrRead } from '../../sdk/src/read.js';
 import { byId } from './dom.js';
 import { translate, type Message } from './i18n.js';
@@ -14,8 +14,12 @@ import { connectViewer } from './viewer.js';
 interface ReadResult {
   photo: Blob;
   extension: OutputExtension;
+  rasterBlob: Blob;
+  rgba?: Rgba;
+  overlay?: ParsedOverlay;
   qr?: QrMatrix;
   png?: Blob;
+  enhanced: boolean;
 }
 
 const EXTENSION: Record<ImageMime, OutputExtension> = {
@@ -43,6 +47,7 @@ export function connectQrImport(
   const saveQr = byId<HTMLButtonElement>('save-rescue');
   const shareQr = byId<HTMLButtonElement>('share-rescue');
   const print = byId<HTMLButtonElement>('print-rescue');
+  const enhanceDetail = byId<HTMLButtonElement>('enhance-detail');
   const status = byId('read-status');
   const resultStatus = byId('read-result-status');
   const viewer = connectViewer('read-preview', 'read-preview-error');
@@ -84,6 +89,8 @@ export function connectQrImport(
     canvas.width = 0;
     canvas.height = 0;
     print.disabled = true;
+    enhanceDetail.disabled = false;
+    enhanceDetail.hidden = false;
     resultCard.hidden = true;
     inputCard.hidden = false;
     report(getLibrary() ? null : message);
@@ -156,7 +163,9 @@ export function connectQrImport(
     }
 
     stopScan();
-    result = { photo, extension, qr };
+    result = { photo, extension, rasterBlob, rgba: image.rgba, overlay, qr, enhanced: false };
+    enhanceDetail.disabled = false;
+    enhanceDetail.hidden = false;
     if (svg) viewer.showSvg(svg);
     else viewer.show(result.photo);
     inputCard.hidden = true;
@@ -325,6 +334,43 @@ export function connectQrImport(
   }
   byId('save-photo').addEventListener('click', () => {
     if (result) downloadFile(result.photo, nextOutputName(result.extension));
+  });
+  enhanceDetail.addEventListener('click', async () => {
+    const lib = getLibrary();
+    const current = result;
+    if (!lib || !current || current.enhanced) return;
+    enhanceDetail.disabled = true;
+    report('enhancingDetail');
+    try {
+      const source = current.rgba ?? await readPhoto(current.rasterBlob, Infinity, new AbortController().signal);
+      if (result !== current) return;
+      const upscaled = await lib.upscaleSr(source);
+      if (result !== current) return;
+      const enhancedPng = await rgbaToPng(upscaled);
+      if (result !== current) return;
+      if (current.overlay) {
+        const imageUrl = await blobToDataUrl(enhancedPng);
+        if (result !== current) return;
+        const svg = lib.renderOverlaySvg(current.overlay, {
+          imageUrl, width: upscaled.width, height: upscaled.height,
+        });
+        current.photo = lib.overlaySvgToBlob(svg);
+        current.extension = 'svg';
+        viewer.showSvg(svg);
+      } else {
+        current.photo = enhancedPng;
+        current.extension = 'png';
+        viewer.show(enhancedPng);
+      }
+      current.enhanced = true;
+      enhanceDetail.hidden = true;
+      report(null);
+    } catch {
+      if (result === current) {
+        enhanceDetail.disabled = false;
+        report('enhanceFailed');
+      }
+    }
   });
   saveQr.addEventListener('click', () => {
     if (result?.png) downloadPng(result.png);

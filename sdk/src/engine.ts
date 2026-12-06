@@ -66,6 +66,8 @@ interface CoreExports {
     out: number, outLen: number, result: number): PxStatus;
   px_parse_payload(data: number, len: number, info: number): PxStatus;
   px_image_file(data: number, len: number, out: number, outLen: number, info: number): PxStatus;
+  px_sr_upscale(rgba: number, width: number, height: number, weights: number, weightsLen: number,
+    out: number, outLen: number): PxStatus;
 }
 
 type EncodeFn = (rgba: number, width: number, height: number, quantizer: number, speed: number,
@@ -294,6 +296,28 @@ export async function instantiate(coreModule: WebAssembly.Module, av1Module: Web
           };
         });
       }));
+    },
+    /** Upscale RGBA 4x with fused SPAN-ch48 x4 (WASM SIMD128 fallback). */
+    srUpscale(
+      rgba: Uint8Array | Uint8ClampedArray,
+      width: number,
+      height: number,
+      weights: Uint8Array,
+    ): { data: Uint8Array<ArrayBuffer>; width: number; height: number } {
+      const outW = width * 4;
+      const outH = height * 4;
+      const outLen = outW * outH * 4;
+      return withBlock(rgba.byteLength, inAt =>
+        withBlock(weights.byteLength, wAt =>
+          withBlock(outLen, outAt => {
+            bytes(core.memory, inAt, rgba.byteLength).set(rgba);
+            bytes(core.memory, wAt, weights.byteLength).set(weights);
+            const status = core.px_sr_upscale(inAt, width, height, wAt, weights.byteLength, outAt, outLen);
+            if (status !== PxStatus.Ok) throw new CoreError(status, 'px_sr_upscale');
+            return { data: bytes(core.memory, outAt, outLen).slice(), width: outW, height: outH };
+          }),
+        ),
+      );
     },
   };
 }

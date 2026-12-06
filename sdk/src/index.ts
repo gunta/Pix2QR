@@ -4,8 +4,9 @@ import {
   parseOverlay, SECTION_OVERLAY,
 } from './overlay.js';
 import { type EcLevel, isEcLevel, PAYLOAD_CAPACITY, payloadToQr, type QrMatrix, urlPayloadCapacity, urlToQr } from './qr.js';
+import { createWebGpuSpanRunner, type WebGpuSpanRunner } from './sr-webgpu.js';
 import { payloadToUrl, urlToPayload } from './url.js';
-import { compileWasm, type WasmSource } from './wasm-source.js';
+import { compileWasm, wasmBytes, type WasmSource } from './wasm-source.js';
 
 export { CoreError, PxStatus } from './engine.js';
 export {
@@ -124,17 +125,29 @@ const IMAGE_OVERHEAD = 7;
 const MAX_EDGE = 4096;
 
 let engine: Promise<Engine> | undefined;
-let vvcSources: { vvc?: WasmSource; vvdec?: WasmSource } = {};
+let vvcSources: { vvc?: WasmSource; vvdec?: WasmSource; sr?: Exclude<WasmSource, WebAssembly.Module> } = {};
 let vvcEncoder: Promise<void> | undefined;
 let vvcDecoder: Promise<(image: Uint8Array) => Rgba> | undefined;
+let srWeightsPromise: Promise<Uint8Array> | undefined;
+let srWebGpuPromise: Promise<WebGpuSpanRunner | null> | undefined;
 
 /**
  * Idempotent. Defaults resolve `./pix2qr_core.wasm` and `./p2q_av1.wasm` next to
- * the module. `vvc` and `vvdec` (default `./p2q_vvc.wasm`, `./p2q_vvdec.wasm`)
- * are only fetched when a search or a payload needs them.
+ * the module. `vvc`, `vvdec`, and `sr` (default `./p2q_vvc.wasm`, `./p2q_vvdec.wasm`,
+ * `./span_ch48_x4.f16`) are only fetched when a search, payload, or SR call needs them.
  */
-export function init(sources: { core?: WasmSource; av1?: WasmSource; vvc?: WasmSource; vvdec?: WasmSource } = {}): Promise<void> {
-  vvcSources = { vvc: sources.vvc ?? vvcSources.vvc, vvdec: sources.vvdec ?? vvcSources.vvdec };
+export function init(sources: {
+  core?: WasmSource;
+  av1?: WasmSource;
+  vvc?: WasmSource;
+  vvdec?: WasmSource;
+  sr?: Exclude<WasmSource, WebAssembly.Module>;
+} = {}): Promise<void> {
+  vvcSources = {
+    vvc: sources.vvc ?? vvcSources.vvc,
+    vvdec: sources.vvdec ?? vvcSources.vvdec,
+    sr: sources.sr ?? vvcSources.sr,
+  };
   engine ??= Promise.all([
     compileWasm(sources.core ?? './pix2qr_core.wasm', import.meta.url),
     compileWasm(sources.av1 ?? './p2q_av1.wasm', import.meta.url),
@@ -262,4 +275,38 @@ export async function decode(input: Uint8Array | string): Promise<Decoded> {
     ...(image ? { image } : {}),
     ...(overlay ? { overlay } : {}),
   };
+}
+
+async function loadSrWeights(): Promise<Uint8Array> {
+  srWeightsPromise ??= wasmBytes(vvcSources.sr ?? './span_ch48_x4.f16', import.meta.url)
+    .then(buf => (buf instanceof Uint8Array ? buf : new Uint8Array(buf as ArrayBuffer)))
+    .catch(error => {
+      srWeightsPromise = undefined;
+      throw error;
+    });
+  return srWeightsPromise;
+}
+
+/**
+ * Upscale a decoded RGBA image 4x using lazy-loaded fused SPAN-ch48 x4 (0.81 MB gz).
+ * Uses pure WebGPU WGSL (~5-10 ms) when available and falls back seamlessly to
+ * WASM SIMD128 in `pix2qr_core.wasm` (zero external runtime dependencies).
+ */
+export async function upscaleSr(
+  rgba: Rgba,
+  options: { preferWebGpu?: boolean } = {},
+): Promise<Rgba & { backend: 'webgpu' | 'wasm' }> {
+  validateRgba(rgba);
+  const weights = await loadSrWeights();
+  if (options.preferWebGpu !== false) {
+    srWebGpuPromise ??= createWebGpuSpanRunner(weights).catch(() => null);
+    const gpu = await srWebGpuPromise;
+    if (gpu) {
+      const data = await gpu.upscale(rgba.data, rgba.width, rgba.height);
+      return { data, width: rgba.width * 4, height: rgba.height * 4, backend: 'webgpu' };
+    }
+  }
+  const core = await ready();
+  const out = core.srUpscale(rgba.data, rgba.width, rgba.height, weights);
+  return { ...out, backend: 'wasm' };
 }
