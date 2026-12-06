@@ -1,9 +1,20 @@
 import { type Chroma, CoreError, type Engine, type ImageMime, instantiate, instantiateVvdec, PxStatus } from './engine.js';
-import { type EcLevel, isEcLevel, payloadToQr, type QrMatrix, urlPayloadCapacity, urlToQr } from './qr.js';
+import {
+  appendQvSection, findQvSection, type OverlayLayout, packOverlay, type ParsedOverlay,
+  parseOverlay, SECTION_OVERLAY,
+} from './overlay.js';
+import { type EcLevel, isEcLevel, PAYLOAD_CAPACITY, payloadToQr, type QrMatrix, urlPayloadCapacity, urlToQr } from './qr.js';
 import { payloadToUrl, urlToPayload } from './url.js';
 import { compileWasm, type WasmSource } from './wasm-source.js';
 
 export { CoreError, PxStatus } from './engine.js';
+export {
+  ICON_STYLE, type IconStyle, type OverlayIconInput, type OverlayLayout, type OverlayRouteInput,
+  type OverlayRunInput, OVERLAY_WEIGHTS, type OverlayWeight, packOverlay, packOverlaySync,
+  type PackOverlayCodecs, type PackOverlayOptions, type ParsedOverlay, type ParsedOverlayIcon,
+  type ParsedOverlayRoute, type ParsedOverlayRun, parseOverlay, type Rgb, SECTION_OVERLAY,
+} from './overlay.js';
+export { ICON_ID, ICON_NAMES, type IconName } from './overlay-icons.js';
 export { maxBytesFor, PAYLOAD_CAPACITY, payloadToQr, type PrintBudget, type PrintSpec, urlToQr } from './qr.js';
 export { payloadToUrl, urlToPayload } from './url.js';
 export type { Chroma, ImageMime } from './engine.js';
@@ -42,6 +53,14 @@ export interface EncodeOptions {
    * result needs p2q_vvdec.wasm (0.46 MB gzip) to display.
    */
   vvc?: boolean;
+  /**
+   * Optional Layered SVG v2 overlay (QV section 0x04): vector text runs,
+   * built-in pictograms and route arrows rendered crisply on top of the raster
+   * background. Pass a structured OverlayLayout or pre-packed section bytes.
+   * Its byte length (plus 3 bytes framing) is reserved from the image budget so
+   * the combined payload still fits within maxBytes / url / QR capacity.
+   */
+  overlay?: OverlayLayout | Uint8Array;
   signal?: AbortSignal;
 }
 
@@ -67,6 +86,8 @@ export interface EncodeResult {
   avif?: Uint8Array;
   /** Format 5: the decoded picture (no browser decodes VVC). */
   rgba?: Rgba;
+  /** Parsed Layered SVG overlay when options.overlay was supplied. */
+  overlay?: ParsedOverlay;
   qr: QrMatrix;
   /** URL-mode QR text, only when options.url is set. */
   text?: string;
@@ -91,6 +112,8 @@ export interface Decoded {
   version: number;
   sections: Array<{ type: number; length: number }>;
   image?: DecodedImage;
+  /** Parsed QV section 0x04 Layered SVG overlay, when present and supported. */
+  overlay?: ParsedOverlay;
 }
 
 const EC_LEVEL: Record<EcLevel, number> = { L: 0, M: 1, Q: 2, H: 3 };
@@ -157,7 +180,7 @@ function validateRgba({ data, width, height }: Rgba): void {
 
 /** Fit an RGBA image into one QR: the best-scoring AV1 (or, at max and exhaustive, VVC) still within the budget. */
 export async function encode(rgba: Rgba, options: EncodeOptions = {}): Promise<EncodeResult> {
-  const { ecLevel = 'M', grayscale = false, effort = 'balanced', maxEdge = 384, url, maxBytes, signal } = options;
+  const { ecLevel = 'M', grayscale = false, effort = 'balanced', maxEdge = 384, url, maxBytes, overlay, signal } = options;
   const vvc = (options.vvc ?? true) && VVC_EFFORTS.has(effort);
   signal?.throwIfAborted();
   validateRgba(rgba);
@@ -173,8 +196,22 @@ export async function encode(rgba: Rgba, options: EncodeOptions = {}): Promise<E
   if (maxBytes !== undefined && (!Number.isInteger(maxBytes) || maxBytes <= IMAGE_OVERHEAD)) {
     throw new RangeError(`maxBytes must be an integer above ${IMAGE_OVERHEAD}`);
   }
-  const limit = Math.min(urlCapacity, maxBytes ?? Infinity);
-  const maxPayload = Number.isFinite(limit) ? limit : 0; // 0: the QR capacity
+
+  let overlayBytes: Uint8Array | undefined;
+  let parsedOverlay: ParsedOverlay | undefined;
+  if (overlay !== undefined) {
+    overlayBytes = overlay instanceof Uint8Array ? overlay : await packOverlay(overlay);
+    parsedOverlay = (await parseOverlay(overlayBytes)) ?? undefined;
+  }
+  const overlayOverhead = overlayBytes ? 3 + overlayBytes.length : 0;
+  const baseLimit = Math.min(urlCapacity, maxBytes ?? Infinity);
+  const effectiveCap = Number.isFinite(baseLimit) ? baseLimit : PAYLOAD_CAPACITY[ecLevel];
+  if (overlayOverhead > 0 && effectiveCap - overlayOverhead <= IMAGE_OVERHEAD) {
+    throw new RangeError('The overlay leaves no room for a photo');
+  }
+  const maxPayload = overlayOverhead > 0
+    ? effectiveCap - overlayOverhead
+    : (Number.isFinite(baseLimit) ? baseLimit : 0); // 0: the QR capacity
   const core = await ready();
   if (vvc) await readyVvc(core);
   signal?.throwIfAborted();
@@ -182,11 +219,12 @@ export async function encode(rgba: Rgba, options: EncodeOptions = {}): Promise<E
   const encoded = core.encode(rgba.data, rgba.width, rgba.height, {
     ecLevel: EC_LEVEL[ecLevel], grayscale, effort: EFFORT[effort], maxEdge, maxPayload, vvc,
   });
-  const { payload } = encoded;
-  const bytes = payload.slice(IMAGE_OVERHEAD);
+  const imagePayload = encoded.payload;
+  const bytes = imagePayload.slice(IMAGE_OVERHEAD);
+  const payload = overlayBytes ? appendQvSection(imagePayload, SECTION_OVERLAY, overlayBytes) : imagePayload;
   const shown = encoded.format === VVC_FORMAT
     ? { rgba: await decodeVvc(bytes) }
-    : { avif: core.imageFile(payload)!.file };
+    : { avif: core.imageFile(imagePayload)!.file };
   const text = url === undefined ? undefined : payloadToUrl(payload, url);
   signal?.throwIfAborted();
   return {
@@ -201,6 +239,7 @@ export async function encode(rgba: Rgba, options: EncodeOptions = {}): Promise<E
       score: encoded.score,
     },
     ...shown,
+    ...(parsedOverlay ? { overlay: parsedOverlay } : {}),
     qr: text === undefined ? payloadToQr(payload, ecLevel) : urlToQr(text, ecLevel),
     ...(text === undefined ? {} : { text }),
   };
@@ -214,5 +253,13 @@ export async function decode(input: Uint8Array | string): Promise<Decoded> {
   const { version, sections } = core.inspect(payload);
   const image = core.imageFile(payload);
   if (image?.format === VVC_FORMAT) image.rgba = await decodeVvc(image.file);
-  return { payload, version, sections, ...(image ? { image } : {}) };
+  const overlaySection = findQvSection(payload, SECTION_OVERLAY);
+  const overlay = overlaySection ? (await parseOverlay(overlaySection)) ?? undefined : undefined;
+  return {
+    payload,
+    version,
+    sections,
+    ...(image ? { image } : {}),
+    ...(overlay ? { overlay } : {}),
+  };
 }

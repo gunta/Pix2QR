@@ -33,7 +33,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/build.mjs && node --test tests/sdk.test.mjs tests/read.test.mjs tests/runtimes.test.mjs tests/vvc.test.mjs",
+    "test": "node scripts/build.mjs && node --test tests/sdk.test.mjs tests/read.test.mjs tests/runtimes.test.mjs tests/vvc.test.mjs tests/overlay.test.mjs",
     "bench": "node scripts/bench.mjs"
   },
   "devDependencies": {

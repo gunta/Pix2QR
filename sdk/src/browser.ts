@@ -3,6 +3,9 @@ import type { EncodeOptions, EncodeResult, Rgba } from './index.js';
 import type { QrRead } from './read.js';
 import type { EncodeReply, EncodeRequest, ReadReply } from './worker-protocol.js';
 
+export { overlaySvgToBlob, type RenderOverlayOptions, renderOverlaySvg } from './overlay-svg.js';
+export { OVERLAY_FAMILIES } from './overlay-fonts.js';
+
 function startWorker(script: URL) {
   // A browser requires the worker entry URL to share the page's origin.
   // The wrapper lets its module graph load from a CORS-enabled library host.

@@ -4,6 +4,7 @@ export function connectViewer(imageId: string, errorId: string) {
   const image = byId<HTMLImageElement>(imageId);
   const error = byId(errorId);
   let url: string | undefined;
+  let mountedSvg: SVGSVGElement | undefined;
 
   image.addEventListener('error', () => {
     if (!url) return;
@@ -17,6 +18,8 @@ export function connectViewer(imageId: string, errorId: string) {
     error.hidden = true;
     if (url) URL.revokeObjectURL(url);
     url = undefined;
+    mountedSvg?.remove();
+    mountedSvg = undefined;
   };
   return {
     show(photo: Blob | Uint8Array) {
@@ -25,6 +28,11 @@ export function connectViewer(imageId: string, errorId: string) {
         : new Blob([photo as Uint8Array<ArrayBuffer>], { type: 'image/avif' }));
       image.src = url;
       image.hidden = false;
+    },
+    showSvg(svg: SVGSVGElement) {
+      clear();
+      image.after(svg);
+      mountedSvg = svg;
     },
     clear,
   };

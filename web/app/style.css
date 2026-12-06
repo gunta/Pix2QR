@@ -310,9 +310,11 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 
 .preview { margin-top: 1.05rem; }
 /* Stills are often 128 to 256 px; show them at the 384 px reference they were scored at. */
-.preview img {
+.preview img,
+.preview svg {
   display: block;
   width: min(100%, 384px);
+  height: auto;
   max-height: 16rem;
   object-fit: contain;
   margin: 0.5rem auto 0;

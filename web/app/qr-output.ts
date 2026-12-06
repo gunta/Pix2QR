@@ -47,9 +47,18 @@ export async function rgbaToPng({ data, width, height }: Rgba): Promise<Blob> {
   }
 }
 
+export function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error('Could not read blob as data URL'));
+    reader.readAsDataURL(blob);
+  });
+}
+
 const saveCounts = new Map<string, number>();
 
-export type OutputExtension = 'png' | 'avif' | 'webp' | 'jpg';
+export type OutputExtension = 'png' | 'avif' | 'webp' | 'jpg' | 'svg';
 
 export function nextOutputName(extension: OutputExtension): string {
   const now = new Date();

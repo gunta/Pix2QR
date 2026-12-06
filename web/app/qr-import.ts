@@ -1,11 +1,12 @@
-import type { DecodedImage, ImageMime, QrMatrix } from '../../sdk/src/index.js';
+import type { DecodedImage, ImageMime, ParsedOverlay, QrMatrix } from '../../sdk/src/index.js';
 import type { QrRead } from '../../sdk/src/read.js';
 import { byId } from './dom.js';
 import { translate, type Message } from './i18n.js';
 import { type Library, payloadOf } from './library.js';
 import { clipboardImage, readPhoto } from './photo-import.js';
 import {
-  downloadFile, downloadPng, drawQr, nextOutputName, nextPngName, type OutputExtension, rgbaToPng, toPng,
+  blobToDataUrl, downloadFile, downloadPng, drawQr, nextOutputName, nextPngName,
+  type OutputExtension, rgbaToPng, toPng,
 } from './qr-output.js';
 import type { PrintWidth, Settings } from './settings.js';
 import { connectViewer } from './viewer.js';
@@ -123,22 +124,41 @@ export function connectQrImport(
     selectFile.focus();
   }
 
-  async function showPhoto(image: DecodedImage, qr: QrMatrix | undefined, rescueError: Message | null, run: AbortController) {
-    let photo: Blob;
+  async function showPhoto(
+    lib: Library,
+    image: DecodedImage,
+    overlay: ParsedOverlay | undefined,
+    qr: QrMatrix | undefined,
+    rescueError: Message | null,
+    run: AbortController,
+  ) {
+    let rasterBlob: Blob;
     let extension: OutputExtension;
     if (image.rgba) {
-      photo = await rgbaToPng(image.rgba);
+      rasterBlob = await rgbaToPng(image.rgba);
       extension = 'png';
     } else if (image.mime) {
-      photo = new Blob([image.file as Uint8Array<ArrayBuffer>], { type: image.mime });
+      rasterBlob = new Blob([image.file as Uint8Array<ArrayBuffer>], { type: image.mime });
       extension = EXTENSION[image.mime];
     } else {
       throw new Error('Unsupported image format');
     }
     if (scan !== run) return;
+
+    let photo = rasterBlob;
+    let svg: SVGSVGElement | undefined;
+    if (overlay && image.width && image.height) {
+      const imageUrl = await blobToDataUrl(rasterBlob);
+      if (scan !== run) return;
+      svg = lib.renderOverlaySvg(overlay, { imageUrl, width: image.width, height: image.height });
+      photo = lib.overlaySvgToBlob(svg);
+      extension = 'svg';
+    }
+
     stopScan();
     result = { photo, extension, qr };
-    viewer.show(result.photo);
+    if (svg) viewer.showSvg(svg);
+    else viewer.show(result.photo);
     inputCard.hidden = true;
     resultCard.hidden = false;
     rescue.hidden = !qr;
@@ -152,7 +172,7 @@ export function connectQrImport(
     const found = payloadOf(lib, read);
     if (!found) throw new Error('Not a Pix2QR code');
     // Decoding validates the entire QV payload before it returns the image.
-    const { image } = await lib.decode(found.payload);
+    const { image, overlay } = await lib.decode(found.payload);
     run.signal.throwIfAborted();
     if (!image) throw new Error('No photo in the QR code');
     let qr: QrMatrix | undefined;
@@ -165,7 +185,7 @@ export function connectQrImport(
         rescueError = 'rescueFailed';
       }
     }
-    await showPhoto(image, qr, rescueError, run);
+    await showPhoto(lib, image, overlay, qr, rescueError, run);
   }
 
   /** Show the photo of a URL-mode link. The link carries no correction level to rescue. */
@@ -175,10 +195,10 @@ export function connectQrImport(
     const run = beginScan();
     report('readingQr');
     try {
-      const { image } = await lib.decode(text);
+      const { image, overlay } = await lib.decode(text);
       if (scan !== run) return;
       if (!image) throw new Error('No photo in the link');
-      await showPhoto(image, undefined, null, run);
+      await showPhoto(lib, image, overlay, undefined, null, run);
     } catch {
       fail(run, 'readFailed');
     }
