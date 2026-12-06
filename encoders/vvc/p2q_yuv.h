@@ -13,6 +13,7 @@ typedef struct {
   int bytes;            // bytes per sample, 1 or 2
   int bit_depth;        // 8 or 10
   int gray;             // 4:0:0: no chroma planes
+  int ycgco;            // 1: exact 10-bit integer YCgCo; 0: BT.601 full-range
 } p2q_planes;
 
 static inline int p2q_clampi(int v, int max) { return v < 0 ? 0 : v > max ? max : v; }
@@ -40,7 +41,10 @@ static void p2q_rgba_to_yuv(const uint8_t *rgba, int w, int h, p2q_planes *img) 
   for (int y = 0; y < h; y++) {
     for (int x = 0; x < w; x++) {
       const uint8_t *p = rgba + 4 * ((size_t)y * w + x);
-      p2q_set(img, 0, x, y, p2q_scaled(19595LL * p[0] + 38470LL * p[1] + 7471LL * p[2], 65536, max, 0));
+      const int yv = img->ycgco
+          ? (int)p[0] + 2 * (int)p[1] + (int)p[2]
+          : p2q_scaled(19595LL * p[0] + 38470LL * p[1] + 7471LL * p[2], 65536, max, 0);
+      p2q_set(img, 0, x, y, yv);
     }
   }
   if (img->gray) return;
@@ -56,8 +60,17 @@ static void p2q_rgba_to_yuv(const uint8_t *rgba, int w, int h, p2q_planes *img) 
           r += p[0]; g += p[1]; b += p[2]; n++;
         }
       }
-      p2q_set(img, 1, x, y, p2q_scaled(-11059 * r - 21709 * g + 32768 * b, 65536 * n, max, mid));
-      p2q_set(img, 2, x, y, p2q_scaled(32768 * r - 27439 * g - 5329 * b, 65536 * n, max, mid));
+      if (img->ycgco) {
+        const int64_t cg_num = -r + 2 * g - b;
+        const int64_t co_num = 2 * r - 2 * b;
+        const int cg = 512 + (int)((cg_num + (cg_num >= 0 ? n / 2 : -n / 2)) / n);
+        const int co = 512 + (int)((co_num + (co_num >= 0 ? n / 2 : -n / 2)) / n);
+        p2q_set(img, 1, x, y, p2q_clampi(cg, max));
+        p2q_set(img, 2, x, y, p2q_clampi(co, max));
+      } else {
+        p2q_set(img, 1, x, y, p2q_scaled(-11059 * r - 21709 * g + 32768 * b, 65536 * n, max, mid));
+        p2q_set(img, 2, x, y, p2q_scaled(32768 * r - 27439 * g - 5329 * b, 65536 * n, max, mid));
+      }
     }
   }
 }
@@ -77,13 +90,24 @@ static void p2q_yuv_to_rgba(const p2q_planes *img, int w, int h, uint8_t *rgba) 
   const int cw = (w + 1) >> 1, ch = (h + 1) >> 1;
   for (int y = 0; y < h; y++) {
     for (int x = 0; x < w; x++) {
+      uint8_t *p = rgba + 4 * ((size_t)y * w + x);
+      if (img->ycgco && !img->gray) {
+        const int yv = p2q_get(img, 0, x, y);
+        const int cg = p2q_chroma_at(img, 1, x, y, cw, ch) - 512;
+        const int co = p2q_chroma_at(img, 2, x, y, cw, ch) - 512;
+        const int tmp = yv - cg;
+        p[0] = (uint8_t)p2q_clampi((tmp + co + 2) >> 2, 255);
+        p[1] = (uint8_t)p2q_clampi((yv + cg + 2) >> 2, 255);
+        p[2] = (uint8_t)p2q_clampi((tmp - co + 2) >> 2, 255);
+        p[3] = 255;
+        continue;
+      }
       const int64_t yy = (int64_t)p2q_get(img, 0, x, y) * 255 * 65536 / max;
       int64_t cb = 0, cr = 0;
       if (!img->gray) {
         cb = (int64_t)(p2q_chroma_at(img, 1, x, y, cw, ch) - mid) * 255 / max;
         cr = (int64_t)(p2q_chroma_at(img, 2, x, y, cw, ch) - mid) * 255 / max;
       }
-      uint8_t *p = rgba + 4 * ((size_t)y * w + x);
       p[0] = (uint8_t)p2q_clampi((int)((yy + 91881 * cr + 32768) >> 16), 255);
       p[1] = (uint8_t)p2q_clampi((int)((yy - 22554 * cb - 46802 * cr + 32768) >> 16), 255);
       p[2] = (uint8_t)p2q_clampi((int)((yy + 116130 * cb + 32768) >> 16), 255);

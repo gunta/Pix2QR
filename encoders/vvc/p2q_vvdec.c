@@ -18,7 +18,7 @@ int p2q_vvc_dims(const uint8_t *data, int len) {
 }
 
 /** Decode an Annex-B access unit and convert the top-left width x height to RGBA. */
-static int decode_annexb(uint8_t *au_bytes, size_t len, int width, int height, int gray,
+static int decode_annexb(uint8_t *au_bytes, size_t len, int width, int height, int gray, int ycgco,
                          uint8_t *rgba) {
   vvdecParams params;
   vvdec_params_default(&params);
@@ -41,7 +41,7 @@ static int decode_annexb(uint8_t *au_bytes, size_t len, int width, int height, i
     p2q_planes planes = {{frame->planes[0].ptr, frame->planes[1].ptr, frame->planes[2].ptr},
                          {frame->planes[0].stride / bytes, frame->planes[1].stride / bytes,
                           frame->planes[2].stride / bytes},
-                         bytes, (int)frame->bitDepth, gray};
+                         bytes, (int)frame->bitDepth, gray, ycgco};
     p2q_yuv_to_rgba(&planes, width, height, rgba);
     ok = 1;
   }
@@ -64,7 +64,7 @@ int p2q_vvc_decode(const uint8_t *data, int len, uint8_t *rgba, int rgba_cap) {
   uint8_t *au = malloc(n);
   if (!au) return 0;
   int ok = p2q_vvc_unpack(data, (size_t)len, au, n, NULL, NULL, NULL) == n &&
-           decode_annexb(au, n, w, h, (id & 2) != 0, rgba);
+           decode_annexb(au, n, w, h, p2q_vvc_template_gray(id), p2q_vvc_template_ycgco(id), rgba);
   free(au);
   return ok;
 }
@@ -75,7 +75,7 @@ int p2q_vvc_decode_annexb(const uint8_t *data, int len, int width, int height, i
   uint8_t *copy = malloc((size_t)len);
   if (!copy) return 0;
   for (int i = 0; i < len; i++) copy[i] = data[i];
-  const int ok = decode_annexb(copy, (size_t)len, width, height, gray, rgba);
+  const int ok = decode_annexb(copy, (size_t)len, width, height, gray, 0, rgba);
   free(copy);
   return ok;
 }

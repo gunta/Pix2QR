@@ -21,21 +21,26 @@
 #include "vvenc/vvencCfg.h"
 
 enum {
-  P2Q_GRAY = 1,      // 4:0:0
-  P2Q_YUV444 = 2,    // not supported by VVenC: returns 0
-  P2Q_10BIT = 4,     // 10-bit samples
-  P2Q_QPA = 8,       // perceptual QP adaptation (VVenC --PerceptQPA 1)
-  P2Q_RAW = 16,      // lab only: the whole Annex-B access unit instead of format 5
-  P2Q_THREADED = 32  // lab only: the decisions vvencFFapp makes with --Threads 1
+  P2Q_GRAY = 1,          // 4:0:0
+  P2Q_YUV444 = 2,        // not supported by VVenC: returns 0
+  P2Q_10BIT = 4,         // 10-bit samples
+  P2Q_QPA = 8,           // perceptual QP adaptation (VVenC --PerceptQPA 1)
+  P2Q_RAW = 16,          // lab only: the whole Annex-B access unit instead of format 5
+  P2Q_THREADED = 32,     // lab only: the decisions vvencFFapp makes with --Threads 1
+  P2Q_NOALF_NOSAO = 64,  // preset-4 10-bit 4:2:0: --ALF 0 --CCALF 0 --SAO 0 (tpl 40..41)
+  P2Q_CHROMA_QP_M2 = 128,// preset-4 10-bit 4:2:0: --CbQpOffset -2 --CrQpOffset -2 (tpl 42..43)
+  P2Q_MTT4 = 256,        // preset-4 10-bit 4:2:0: --MaxMTTDepthI 4 (tpl 44..45)
+  P2Q_YCGCO = 512,       // preset-4 10-bit 4:2:0: exact 10-bit integer YCgCo (tpl 46..47)
+  P2Q_EXT_MASK = P2Q_NOALF_NOSAO | P2Q_CHROMA_QP_M2 | P2Q_MTT4 | P2Q_YCGCO
 };
 
 static const vvencPresetMode PRESETS[] = {VVENC_FASTER, VVENC_FAST, VVENC_MEDIUM, VVENC_SLOW,
                                           VVENC_SLOWER};
-enum { MAX_ARGS = 48 };
+enum { MAX_ARGS = 64 };
 
 typedef struct {
   uint8_t *rgba;
-  int width, height, gray, bit_depth, done;
+  int width, height, gray, bit_depth, ycgco, done;
 } recon_ctx;
 
 static void on_recon(void *opaque, vvencYUVBuffer *yuv) {
@@ -43,7 +48,7 @@ static void on_recon(void *opaque, vvencYUVBuffer *yuv) {
   if (!ctx->rgba || !yuv) return;
   p2q_planes planes = {{yuv->planes[0].ptr, yuv->planes[1].ptr, yuv->planes[2].ptr},
                        {yuv->planes[0].stride, yuv->planes[1].stride, yuv->planes[2].stride},
-                       2, ctx->bit_depth, ctx->gray};
+                       2, ctx->bit_depth, ctx->gray, ctx->ycgco};
   p2q_yuv_to_rgba(&planes, ctx->width, ctx->height, ctx->rgba);
   ctx->done = 1;
 }
@@ -78,8 +83,15 @@ int p2q_vvc_encode(const uint8_t *rgba, int width, int height, int quantizer, in
   }
   const int gray = options & P2Q_GRAY ? 1 : 0, qpa = options & P2Q_QPA ? 1 : 0;
   const int bit_depth = options & P2Q_10BIT ? 10 : 8;
+  const int ext = options & P2Q_EXT_MASK;
+  if (ext && ((ext & (ext - 1)) != 0 || preset != 4 || gray || bit_depth != 10)) return 0;
+  const int ycgco = (ext == P2Q_YCGCO) ? 1 : 0;
   const int cw = p2q_vvc_coded_side(width, gray), ch = p2q_vvc_coded_side(height, gray);
-  const int id = p2q_vvc_template_id(preset, qpa, gray, bit_depth == 8);
+  int id = p2q_vvc_template_id(preset, qpa, gray, bit_depth == 8);
+  if (ext == P2Q_NOALF_NOSAO) id = 40 + qpa;
+  else if (ext == P2Q_CHROMA_QP_M2) id = 42 + qpa;
+  else if (ext == P2Q_MTT4) id = 44 + qpa;
+  else if (ext == P2Q_YCGCO) id = 46 + qpa;
 
   char size[24], qp[16], *at;
   at = put_int(size, cw);
@@ -95,6 +107,16 @@ int p2q_vvc_encode(const uint8_t *rgba, int width, int height, int quantizer, in
       "--Level", "6.3", "--Threads", "0", "-v", "0"};
   int argc = 0;
   while (args[argc]) argc++;
+  if (ext == P2Q_NOALF_NOSAO) {
+    static const char *const extra[] = {"--ALF", "0", "--CCALF", "0", "--SAO", "0", NULL};
+    for (int i = 0; extra[i]; i++) args[argc++] = extra[i];
+  } else if (ext == P2Q_CHROMA_QP_M2) {
+    static const char *const extra[] = {"--CbQpOffset", "-2", "--CrQpOffset", "-2", NULL};
+    for (int i = 0; extra[i]; i++) args[argc++] = extra[i];
+  } else if (ext == P2Q_MTT4) {
+    static const char *const extra[] = {"--MaxMTTDepthI", "4", NULL};
+    for (int i = 0; extra[i]; i++) args[argc++] = extra[i];
+  }
   if (options & P2Q_THREADED) {
     static const char *const threaded[] = {"--WppBitEqual", "1", "--AMaxBT", "0",
                                            "--CabacInitPresent", "0", "--SaoEncodingRate", "0",
@@ -115,7 +137,7 @@ int p2q_vvc_encode(const uint8_t *rgba, int width, int height, int quantizer, in
   vvencEncoder *enc = vvenc_encoder_create();
   if (!enc) return 0;
   int result = 0;
-  recon_ctx ctx = {recon, width, height, gray, bit_depth, 0};
+  recon_ctx ctx = {recon, width, height, gray, bit_depth, ycgco, 0};
   vvencYUVBuffer *yuv = NULL;
   vvencAccessUnit *au = NULL;
   uint8_t *stream = NULL;
@@ -127,7 +149,7 @@ int p2q_vvc_encode(const uint8_t *rgba, int width, int height, int quantizer, in
   vvenc_YUVBuffer_alloc_buffer(yuv, gray ? VVENC_CHROMA_400 : VVENC_CHROMA_420, cw, ch);
   p2q_planes planes = {{yuv->planes[0].ptr, yuv->planes[1].ptr, yuv->planes[2].ptr},
                        {yuv->planes[0].stride, yuv->planes[1].stride, yuv->planes[2].stride},
-                       2, bit_depth, gray};
+                       2, bit_depth, gray, ycgco};
   p2q_rgba_to_yuv(rgba, width, height, &planes);
   // 4:2:0 codes even sides: replicate the last column and row into the pad.
   for (int y = 0; y < height; y++) {

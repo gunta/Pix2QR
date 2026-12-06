@@ -70,11 +70,13 @@ pub(crate) struct Track {
     pub chroma: Chroma,
     /// VVC only: perceptual QP adaptation (VVenC `--PerceptQPA 1`).
     pub qpa: bool,
+    /// VVC preset-4 10-bit 4:2:0 tuning option bit (templates 40..47), or 0.
+    pub extra: c_int,
 }
 
 impl Track {
     const fn options(self) -> c_int {
-        self.chroma as c_int | TEN_BIT | if self.qpa { VVC_QPA } else { 0 }
+        self.chroma as c_int | TEN_BIT | if self.qpa { VVC_QPA } else { 0 } | self.extra
     }
 
     /// Quantizer step and coarsest quantizer. Without QPA a fractional VVC QP
@@ -105,7 +107,7 @@ impl Track {
 /// The tracks a codec searches. VVenC codes 4:2:0 and 4:0:0 only; QPA wins on
 /// some images and loses on others (lane G, 2026-12-03), so both are ranked.
 fn tracks(codec: Codec, grayscale: bool) -> Vec<Track> {
-    let track = |chroma, qpa| Track { codec, chroma, qpa };
+    let track = |chroma, qpa| Track { codec, chroma, qpa, extra: 0 };
     match (codec, grayscale) {
         (Codec::Av1, true) => vec![track(Chroma::Yuv400, false)],
         (Codec::Av1, false) => vec![track(Chroma::Yuv420, false), track(Chroma::Yuv444, false)],
@@ -134,6 +136,14 @@ const VVC_FINAL_PRESET: c_int = 4;
 const VVC_FIRST_QUANTIZER: u8 = 148;
 const VVC_MAX_QUANTIZER: u8 = 252;
 const VVC_QPA: c_int = 8;
+/// VVC Format-5+4 polishing options at preset 4 (templates 40..47, lab H 2026-12-06).
+const VVC_NOALF_NOSAO: c_int = 64;
+const VVC_CHROMA_QP_M2: c_int = 128;
+const VVC_MTT4: c_int = 256;
+const VVC_YCGCO: c_int = 512;
+const VVC_EXT_POLISH: [c_int; 4] = [VVC_NOALF_NOSAO, VVC_CHROMA_QP_M2, VVC_MTT4, VVC_YCGCO];
+#[cfg(test)]
+const VVC_EXT_MASK: c_int = VVC_NOALF_NOSAO | VVC_CHROMA_QP_M2 | VVC_MTT4 | VVC_YCGCO;
 /// Phase-1 VVC leaders re-encoded at the final preset with effort max: 3 holds
 /// most of the gain of 12 at a quarter of the time (lane G replay, 2026-12-03).
 const VVC_MAX_LEADERS: usize = 3;
@@ -294,11 +304,15 @@ fn pixels(rgba: &[u8], size: Dimensions) -> Result<PixelSlice<'_>> {
 
 impl Search<'_> {
     fn candidate_pixels(&self, size: Dimensions) -> Vec<u8> {
+        self.candidate_pixels_with(size, Filter::Lanczos3)
+    }
+
+    fn candidate_pixels_with(&self, size: Dimensions, filter: Filter) -> Vec<u8> {
         resize::resample(
             self.reference,
             self.reference_size.pair(),
             size.pair(),
-            Filter::Lanczos3,
+            filter,
         )
     }
 
@@ -491,6 +505,7 @@ impl Search<'_> {
         }
 
         ranked.sort_by(|a, b| b.1.score.total_cmp(&a.1.score));
+        let mut best_track = ranked[0].0;
         let mut best = ranked[0].1.clone();
         for (track, leader) in ranked.iter().take(leaders) {
             let rgba = self.candidate_pixels(leader.dimensions);
@@ -498,7 +513,34 @@ impl Search<'_> {
             if let Some(fit) = fit {
                 let encoded = self.score(leader.dimensions, *track, fit)?;
                 if encoded.score > best.score {
+                    best_track = *track;
                     best = encoded;
+                }
+            }
+        }
+        // Single-resolution VVC Format-5+4 polish (lab H: +1.0 to +2.0 SSIM2, 0 regressions):
+        // try the 4 winning preset-4 templates (no-ALF/SAO, chroma QP -2, MTT4, YCgCo)
+        // plus low-ringing Catmull-Rom downscaling at the winning resolution.
+        if codec == Codec::Vvc && !grayscale && speed == VVC_FINAL_PRESET {
+            let win_size = best.dimensions;
+            let win_qp = best.quantizer;
+            let rgba = self.candidate_pixels(win_size);
+            for &extra in &VVC_EXT_POLISH {
+                let polish_track = Track { extra, ..best_track };
+                if let Some(fit) = self.lowest_fit(&rgba, win_size, polish_track, speed, win_qp)? {
+                    let encoded = self.score(win_size, polish_track, fit)?;
+                    if encoded.score > best.score {
+                        best = encoded;
+                    }
+                }
+            }
+            if win_size != self.reference_size {
+                let soft_rgba = self.candidate_pixels_with(win_size, Filter::CatmullRom);
+                if let Some(fit) = self.lowest_fit(&soft_rgba, win_size, best_track, speed, win_qp)? {
+                    let encoded = self.score(win_size, best_track, fit)?;
+                    if encoded.score > best.score {
+                        best = encoded;
+                    }
                 }
             }
         }

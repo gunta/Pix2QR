@@ -35,7 +35,13 @@ offset  size  field
 ## Templates
 
 `template = preset * 8 + qpa * 4 + gray * 2 + eight_bit`, for presets 0..4 (VVenC faster, fast,
-medium, slow, slower). Ids 40..63 are unassigned. Every template is the configuration codec
+medium, slow, slower). Templates `40..47` are preset-4 10-bit 4:2:0 tuning profiles (Lab H, 2026-12-06):
+- `40, 41`: `--ALF 0 --CCALF 0 --SAO 0` (`qpa = 0, 1`) — drops the ~20 B ALF APS
+- `42, 43`: `--CbQpOffset -2 --CrQpOffset -2` (`qpa = 0, 1`)
+- `44, 45`: `--MaxMTTDepthI 4` (`qpa = 0, 1`)
+- `46, 47`: exact 10-bit integer YCgCo matrix (`qpa = 0, 1`; `Y = R + 2G + B`, `Cg = 512 - R + 2G - B`, `Co = 512 + 2R - 2B`)
+
+Ids `48..63` are unassigned. Every template is the configuration codec
 lab B measured, with three changes (see "Encoder configuration"): a fixed level (one header
 byte), one thread (other encoder decisions, no measurable effect) and the preset applied
 before the other flags (no effect on lab B's flags):

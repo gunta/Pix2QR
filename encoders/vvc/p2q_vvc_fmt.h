@@ -17,10 +17,18 @@
 
 enum { P2Q_VVC_HEADER = 4, P2Q_VVC_MAX_APS = 3, P2Q_VVC_TEMPLATES = 64 };
 
-/** template = preset * 8 + qpa * 4 + gray * 2 + (8-bit ? 1 : 0); presets 0..4. */
+/** template = preset * 8 + qpa * 4 + gray * 2 + (8-bit ? 1 : 0); presets 0..4.
+ *  Extended preset-4 10-bit 4:2:0 templates (lab H):
+ *    40, 41: --ALF 0 --CCALF 0 --SAO 0 (qpa 0, 1)
+ *    42, 43: --CbQpOffset -2 --CrQpOffset -2 (qpa 0, 1)
+ *    44, 45: --MaxMTTDepthI 4 (qpa 0, 1)
+ *    46, 47: 10-bit integer YCgCo matrix (qpa 0, 1) */
 static inline int p2q_vvc_template_id(int preset, int qpa, int gray, int eight_bit) {
   return preset * 8 + (qpa ? 4 : 0) + (gray ? 2 : 0) + (eight_bit ? 1 : 0);
 }
+
+static inline int p2q_vvc_template_gray(int id) { return id < 40 && (id & 2) != 0; }
+static inline int p2q_vvc_template_ycgco(int id) { return id == 46 || id == 47; }
 
 /** The size VVenC codes: 4:2:0 needs even sides, so odd ones gain a replicated
  *  edge that the reader crops. */

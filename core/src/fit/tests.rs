@@ -297,10 +297,17 @@ fn vvc_max_revisits_its_leaders_at_the_final_preset() {
     let (_, attempts) = run(SOURCE, &vvc_options(Effort::Max, false), BUDGET);
     let revisited: BTreeSet<(u32, u32, c_int)> = attempts
         .iter()
-        .filter(|a| a.vvc && a.speed == VVC_FINAL_PRESET)
+        .filter(|a| a.vvc && a.speed == VVC_FINAL_PRESET && (a.options & VVC_EXT_MASK) == 0)
         .map(|a| (a.width, a.height, a.options))
         .collect();
     assert_eq!(revisited.len(), VVC_MAX_LEADERS);
+    // Format-5+4 polish probes all four extended templates at the winning resolution.
+    let polished: BTreeSet<c_int> = attempts
+        .iter()
+        .filter(|a| a.vvc && a.speed == VVC_FINAL_PRESET && (a.options & VVC_EXT_MASK) != 0)
+        .map(|a| a.options & VVC_EXT_MASK)
+        .collect();
+    assert_eq!(polished, VVC_EXT_POLISH.into_iter().collect());
 }
 
 #[test]
